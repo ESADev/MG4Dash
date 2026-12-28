@@ -19,7 +19,7 @@
 
 /* Keep the picture clear between the controls. Fade the side-panel shade with the camera. */
 @property --alpha{syntax:'<number>';inherits:true;initial-value:.48}
-#shade{position:absolute;inset:0;pointer-events:none;transition:--alpha .85s var(--move);--left:620px;--right:580px;--bottom:220px;--alpha:.48}
+#shade{position:absolute;inset:0;pointer-events:none;transition:--alpha .85s var(--move),opacity .6s;--left:620px;--right:580px;--bottom:220px;--alpha:.48}
 [data-page=climate] #shade{--left:220px;--right:1100px;--bottom:0px;--alpha:.66}
 [data-page=energy] #shade{--left:248px;--right:910px;--bottom:0px;--alpha:.58}
 [data-page=vehicle] #shade{--left:570px;--right:1070px;--bottom:116px;--alpha:.68}
@@ -271,5 +271,6 @@ h2{margin:0;font-size:34px;font-weight:600}
 .stock-preview .key{margin-top:24px!important;padding:0 38px!important}
 #toast{position:absolute;left:50%;bottom:36px;padding:20px 32px;border-radius:22px;background:var(--on);color:var(--on-ink);opacity:0;transform:translate(-50%,24px);transition:opacity .25s,transform .5s var(--out);pointer-events:none}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-#screen.welcome #ui{opacity:0}#ui{transition:opacity .6s}
+#screen.welcome :is(#ui,#shade){opacity:0}#ui{transition:opacity .6s}
+#screen.welcome #ui{transition-duration:.35s}
 @media (prefers-reduced-motion:reduce){#screen *,#screen{transition-duration:.01s!important;transition-delay:0s!important;animation:none!important}}

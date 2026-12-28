@@ -12,6 +12,8 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
   for (const [type, source] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(program, s); }
   gl.linkProgram(program); gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, 'q'); gl.linkProgram(program); gl.useProgram(program); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  // Until the first picture the canvas has the theme's own ground (in the dark theme the opening starts in black)
+  gl.clearColor(...(look === 'day' ? [0.851, 0.875, 0.882] : [0, 0, 0]), 1); gl.clear(gl.COLOR_BUFFER_BIT);
   const uni = (n) => gl.getUniformLocation(program, n), U = { now: uni('now'), was: uni('was'), fade: uni('fade'), place: uni('place') };
   const texture = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
   let now = texture(), was = texture(), source = null, fresh = false, fade = 1, fadeTime = 0.2, rate = 1, place = [0, 0, 1], dirty = true;
@@ -42,6 +44,8 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
   const pose = (name) => name === 'charging' ? 'energy' : name;
   let at = 'home', want = 'home', busy = null, wantLook = look, queued = null;
   const rest = async (seconds) => { if (PARKED.includes(at)) still(`${at}-${look}`, seconds); else await start(`${at}-${look}`, { loop: true, seconds }); };
+  /** Until the picture of that moment is on the screen: the clock of a video runs ahead when its decoder starts late. */
+  const shown = (v, seconds) => new Promise((r) => { const see = (_, m) => { if (v.ended || m?.mediaTime >= seconds) r(); else v.requestVideoFrameCallback(see); }; v.addEventListener('ended', r, { once: true }); see(); });
   /** A clip to its end, unless `stop` says to leave it. */
   const finish = (v, stop) => new Promise((r) => { const see = () => { if (v.ended || stop()) r(); else requestAnimationFrame(see); }; see(); });
   async function run() {
@@ -77,10 +81,11 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
     look(l) { wantLook = l; run().catch(console.error); },
     blink(name) { queued = name; run().catch(console.error); },
     speed(r) { rate = r; front.playbackRate = r; },
-    async welcome(onUi, uiAt) {
+    /** seconds: how long the picture before it takes to fade into the clip. */
+    async welcome(onUi, uiAt, seconds) {
       while (busy) await new Promise((r) => setTimeout(r, 50));
       busy = {}; look = wantLook;
-      try { const v = await start(`welcome-${look}`, { seconds: 0 }); await finish(v, () => v.currentTime >= uiAt); onUi(); await finish(v, () => false); at = want = 'home'; await rest(0.15); } finally { busy = null; run(); }
+      try { const v = await start(`welcome-${look}`, { seconds }); const ui = uiAt[look]; await shown(v, ui); onUi(); await finish(v, () => false); at = want = 'home'; await rest(0.15); } finally { busy = null; run(); }
     },
     first() { still(`home-${look}`, 0); },
     /** Once per frame. place: left, top and scale of the picture on the screen. */

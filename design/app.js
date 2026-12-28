@@ -22,6 +22,9 @@ const S = { page: 'home', apps: false, split: false, connected: true, look: 'nig
   moving: false, fast: false, fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
   ac: true, oto: true, ic: false, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, yuz: true, ayak: false, cam: false };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// A reload keeps the choice made in the form below the screen
+const chosenLook = () => $('[name=look]:checked').value, setLook = (v) => { S.look = root.dataset.look = v; };
+setLook(chosenLook());
 let rate = 1;
 /** A small movement on one element; `scale`, `rotate` and `translate` leave its own transform alone. */
 const anim = (e, frames, ms, easing = 'cubic-bezier(.16,1,.3,1)', more) => { if (!e || reduced) return null; const a = e.animate(frames, { duration: ms, easing, ...more }); a.playbackRate = rate; return a; };
@@ -501,11 +504,11 @@ function overlay(now) {
   g.save(); g.translate(x, y); g.scale(1, 0.55); g.translate(-x, -y); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); g.globalAlpha = 1;
 }
 
-async function welcome() {
+async function welcome(boot) {
   if (welcoming) return; welcoming = true;
   endDrag(); S.stock = S.apps = S.split = S.music = false; S.page = 'home'; if (S.car === 'drive') setCar('park');
   screen.classList.add('welcome'); T.wide.to(1920, 0); T.beside.to(0, 0); T.road.to(0, 0); paint();
-  try { await player.welcome(() => screen.classList.remove('welcome'), WELCOME_UI); } finally { screen.classList.remove('welcome'); welcoming = false; go(); paint(); }
+  try { await player.welcome(() => screen.classList.remove('welcome'), WELCOME_UI, boot ? 0 : 0.45); } finally { screen.classList.remove('welcome'); welcoming = false; go(); paint(); }
 }
 
 // ── The page around ─────────────────────────────────────────────────────────
@@ -538,18 +541,21 @@ $('#shell').addEventListener('change', (e) => {
   if (name === 'zoom') return fit();
   if (name === 'rate') { rate = Number(value); player.speed(rate); for (const a of document.getAnimations()) a.playbackRate = rate; return; }
   if (name === 'car') { clearTimeout(DO.back); return setCar(value); }
-  if (name === 'look') { S.look = root.dataset.look = value; player.look(value); }
+  if (name === 'look') { setLook(value); player.look(value); }
 });
 document.addEventListener('transitionrun', () => { if (rate !== 1) for (const a of document.getAnimations()) a.playbackRate = rate; });
-$('#welcome').addEventListener('click', welcome);
+$('#welcome').addEventListener('click', () => welcome());
 setInterval(() => {
   if (S.car === 'drive' && !T.speed.k && goal > 20) T.speed.to(goal + Math.round(Math.sin(Date.now() / 4000) * 2), 1.5);
   if (charging()) S.soc = Math.min(S.limit, S.soc + .05 * acPower[S.current] / acPower.Maksimum);
 }, 1600);
 setInterval(paint, 500);
 
-player.first();
+// The interface starts hidden: at the first opening nothing may show before the clip
+const opening = !reduced && !new URLSearchParams(location.search).has('still');
+if (chosenLook() !== S.look) { setLook(chosenLook()); player.look(S.look); }
+if (!opening) { player.first(); screen.classList.remove('welcome'); }
 showConnection(); mood(); fit(); paint(); setGoal(0); $('#speedv').textContent = 0;
 requestAnimationFrame(frame);
 window.ready = true;
-if (!reduced && !new URLSearchParams(location.search).has('still')) welcome();
+if (opening) welcome(true);

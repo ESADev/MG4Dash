@@ -434,12 +434,15 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   });
   const key = new THREE.DirectionalLight(0xfff4e4, 1); key.position.set(-6, 8, -4); scene.add(key);
 
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: big.texture }, fade: { value: 1 } },
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: big.texture }, empty: { value: null }, show: { value: 1 } },
     vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-    fragmentShader: `varying vec2 v; uniform sampler2D t; uniform float fade; void main(){ gl_FragColor=vec4(texture2D(t,v).rgb*fade,1.);
+    fragmentShader: `varying vec2 v; uniform sampler2D t,empty; uniform float show; void main(){ gl_FragColor=vec4(texture2D(t,v).rgb,1.);
+      // The car appears from its roof down over the empty studio
+      if(show<1.){ float edge=mix(1.,-.4,show); gl_FragColor.rgb=mix(texture2D(empty,v).rgb,gl_FragColor.rgb,smoothstep(edge,edge+.4,v.y)); }
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       gl_FragColor.rgb+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.*1.6; }` }));
+  let bare = null;
   const post = new THREE.Scene().add(quad), flat = new THREE.Camera();
 
   // The car's own outline, to put its picture (not its origin) where a pose wants it
@@ -462,8 +465,8 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     return { az: p.az, el: p.el, d: p.d, ty: p.ty, fov: p.fov, ox: p.x - (lo[0] + hi[0]) / 2 * W / 2, oy: p.y + (lo[1] + hi[1]) / 2 * H / 2 };
   }
   const tint = (into, a, b, n, light) => into.set(a).lerp(new THREE.Color(b), n).multiplyScalar(light), lerp = THREE.MathUtils.lerp;
-  /** cam: from resolve(). night, road, fast: 0..1. turn: angle of the lights around the car. */
-  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, phase = -1, mid = 960, half = 460 } = {}) {
+  /** cam: from resolve(). night, road, fast: 0..1. show: how much of the car has appeared, 0..1. turn: angle of the lights around the car. */
+  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, phase = -1, show = 1, mid = 960, half = 460 } = {}) {
     const D = LOOK.day, N = LOOK.night;
     aim(cam);
     tint(u.zenith.value, D.zenith, N.zenith, night, light); tint(u.horizon.value, D.horizon, N.horizon, night, light); tint(u.floor.value, D.floor, N.floor, night, light);
@@ -488,6 +491,14 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     }
     wind.visible = road > 0.45;
     corners.visible = road * fast > 0.001;
+    quad.material.uniforms.show.value = show;
+    if (show < 1) {
+      bare ??= new THREE.WebGLRenderTarget(W * scale, H * scale, { type: THREE.HalfFloatType });
+      quad.material.uniforms.empty.value = bare.texture;
+      car.visible = mirror.visible = shadow.visible = false;
+      renderer.setRenderTarget(bare); renderer.render(scene, camera);
+      car.visible = mirror.visible = shadow.visible = true;
+    }
     renderer.setRenderTarget(big); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(post, flat);
   }
