@@ -3,18 +3,21 @@ import * as THREE from 'three';
 import { wheel as luxuryWheel } from './wheel.js';
 
 export const W = 1920, H = 720;
-/** az: 0 looks at the nose, 90 at the car's left side, 180 at the tail. x, y: where the middle of the car's picture falls. */
-const DRIVE_POSE = { az: 180, el: 11.5, d: 11.4, x: 960, y: 347, ty: 0.75, fov: 20 };
+/** The camera is orthographic: parallel edges stay parallel. az: 0 looks at the nose, 90 at the car's left side, 180 at the tail.
+ *  h: metres from the top to the bottom of the screen. x, y: where the middle of the car's picture falls. */
+const DRIVE_POSE = { az: 148, el: 27, h: 4.5, x: 960, y: 347, ty: 0.75 };
 export const POSES = {
-  front: { az: 0, el: 2.5, d: 6.6, x: 960, y: 370, ty: 0.62, fov: 22 },
-  home: { az: 42, el: 7, d: 9.3, x: 960, y: 325, ty: 0.62, fov: 22 },
-  climate: { az: 14, el: 24, d: 10.2, x: 540, y: 372, ty: 0.7, fov: 22 },
-  energy: { az: 126, el: 11, d: 9.8, x: 680, y: 370, ty: 0.65, fov: 22 },
-  vehicle: { az: 180, el: 82, d: 13.9, x: 705, y: 325, ty: 0.62, fov: 22 },
-  settings: { az: 58, el: 9, d: 11, x: 560, y: 360, ty: 0.62, fov: 22 },
+  front: { az: 0, el: 6, h: 2.75, x: 960, y: 370, ty: 0.62 },
+  home: { az: 42, el: 20, h: 4.0, x: 960, y: 325, ty: 0.62 },
+  climate: { az: 20, el: 34, h: 4.4, x: 540, y: 372, ty: 0.7 },
+  energy: { az: 126, el: 22, h: 4.1, x: 680, y: 370, ty: 0.65 },
+  vehicle: { az: 180, el: 89, h: 5.5, x: 705, y: 325, ty: 0.62 },
+  settings: { az: 58, el: 24, h: 4.6, x: 560, y: 360, ty: 0.62 },
   drive: DRIVE_POSE,
   fast: DRIVE_POSE,
 };
+/** How far away the camera stands. It changes nothing in the picture, it only has to be outside the scene's middle. */
+const AWAY = 60;
 const WHEELS = [[-1, 0.351, -1.271], [1, 0.351, -1.271], [-1, 0.373, 1.459], [1, 0.373, 1.459]];
 export const ANCHORS = {
   fl: WHEELS[0], fr: WHEELS[1], rl: WHEELS[2], rr: WHEELS[3],
@@ -234,12 +237,12 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   const big = new THREE.WebGLRenderTarget(W * scale, H * scale, { type: THREE.HalfFloatType, samples: 4 });
   const envs = [studio(renderer, false), studio(renderer, true)];
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, W / H, 0.1, 200);
+  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
   const palette = await new THREE.TextureLoader().loadAsync('local/andes_grey.png');
   palette.colorSpace = THREE.SRGBColorSpace; palette.flipY = false; palette.magFilter = palette.minFilter = THREE.NearestFilter; palette.generateMipmaps = false;
   const mats = {
     paint: new THREE.MeshPhysicalMaterial({ color: 0x3d4043, metalness: 0.5, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.16 }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x10171b, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.9, envMapIntensity: 0.4, depthWrite: false }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x10171b, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.9, envMapIntensity: 0.25, depthWrite: false }),
     lens: new THREE.MeshPhysicalMaterial({ color: 0x1a2024, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.3, depthWrite: false }),
     park: strips(),
     lampoff: new THREE.MeshStandardMaterial({ color: 0x59636a, metalness: 0.6, roughness: 0.25 }),
@@ -300,9 +303,9 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
       float body=exp(-dot(v,v)*1.3);
       vec3 edge=mix(vec3(.48,.50,.52),vec3(.018,.021,.026),night);
       vec3 centre=mix(vec3(.70,.72,.74),vec3(.067,.071,.082),night);
-      // A soft bloom in the wake behind the silhouette.
-      vec2 plume=vec2((abs(v.x)-.37)*7.,(v.y+.13)*2.1);
-      vec3 glow=mix(vec3(.18,.11,.09),vec3(.11,.012,.008),night);
+      // A soft bloom around the silhouette.
+      vec2 plume=v*vec2(1.9,1.5);
+      vec3 glow=mix(vec3(.12,.07,.055),vec3(.055,.007,.005),night);
       return (mix(edge,centre,body)+fast*glow*exp(-dot(plume,plume)))*light;
     }`;
   const us = { ...u, floorColor: u.floor };
@@ -386,17 +389,16 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     return [angle + (i % 2) * .003, rnd(k + 1), phase, rnd(k + 3)][c];
   }, `
     float a=seed.x*6.283185;
-    float radius=2.16+seed.y*seed.y*3.45;
     float speed=mix(1.,1.5,step(.60,seed.y));
     float accent=mod(float(gl_InstanceID),2.);
     float span=mix(3.6+seed.w*5.5,7.+seed.w*9.,fast)*mix(1.,.58,accent);
-    float z=mod(seed.z*72.+move*speed,72.)-54.+position.y*span;
-    vec2 axis=vec2(cos(a),sin(a));
+    float z=mod(seed.z*72.+move*speed,72.)-36.+position.y*span;
+    // Low beside the car, on both sides, so that none crosses its body
+    float side=sign(cos(a)), out_=1.5+seed.y*5.5;
     float width=mix(.024,.062,seed.w*seed.w)*mix(1.,.4,accent)*mix(1.,1.22,fast);
-    vec2 xy=axis*radius+vec2(-axis.y,axis.x)*position.x*width;
-    q=vec3(xy.x,.74+xy.y*.69+.165*z,z);
+    q=vec3(side*out_+position.x*width,.05+.5*abs(sin(a))*min(1.,out_-1.4),z);
   `, `
-    float mask=smoothstep(-46.,-20.,p.z)*(1.-smoothstep(1.5,8.,p.z))*veil();
+    float mask=smoothstep(-15.,-5.,p.z)*(1.-smoothstep(4.,11.,p.z))*veil();
     float t=l.y+.5;
     float tip=smoothstep(0.,.84,t)*(1.-smoothstep(.84,1.,t));
     float aa=max(.065,fwidth(l.x)*.5);
@@ -408,23 +410,6 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     tint=mix(tint,vec3(.98,.046,.023),step(.85,tone)*mix(.64,.98,fast));
     float opacity=mask*stroke*sqrt(tip)*smoothstep(.45,1.,road)*mix(.65,.9,fast);
     gl_FragColor=vec4(tint*light,opacity);
-  `);
-  // A set of softly lit, open frames unfolds from behind the car at high speed.
-  const corners = moving(new THREE.PlaneGeometry(1, 1), 6, (i, c) => [i / 6, i % 3, 0, 0][c], `
-    // Six frames every 96 m. Three complete passes per fast loop (288 m).
-    float z=mod(seed.x*96.+move,96.)-77.;
-    q=vec3(position.x*4.65,1.25+position.y*3.2+.142*min(0.,z),z);
-  `, `
-    vec2 xy=abs(l.xy)*vec2(4.65,3.2);
-    vec2 delta=xy-vec2(1.98,1.26);
-    float d=abs(length(max(delta,0.))+min(max(delta.x,delta.y),0.)-.22);
-    float outer=smoothstep(.34,1.33,xy.x)*smoothstep(.16,1.,xy.y);
-    float core=1.-smoothstep(.008,.012+fwidth(d),d);
-    float halo=exp(-d*24.);
-    float visibility=smoothstep(-48.,-19.,p.z)*(1.-smoothstep(-2.,5.,p.z));
-    vec3 pearl=mix(vec3(1.6),vec3(.69,.74,.82),night);
-    vec3 tint=mix(vec3(.94,.055,.032),pearl,step(.5,s.y));
-    gl_FragColor=vec4(tint*light,(core*.78+halo*.21)*outer*visibility*veil()*road*fast);
   `);
   // Real light on the lower body and wheels, in the render only.
   const padLights = [[-1.22,-1.35],[-1.22,.2],[-1.22,1.65],[0,2.46],[1.22,.55]].map(([x,z]) => {
@@ -451,18 +436,18 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   for (const [x, y, z] of WHEELS) for (const dy of [-0.35, 0.35]) outline.push(new THREE.Vector3(x * 0.92, y + dy, z));
   function aim(p, ox = p.ox, oy = p.oy) {
     const a = THREE.MathUtils.degToRad(p.az), e = THREE.MathUtils.degToRad(p.el);
-    camera.fov = p.fov;
-    camera.position.set(-Math.sin(a) * Math.cos(e) * p.d, p.ty + Math.sin(e) * p.d, -Math.cos(a) * Math.cos(e) * p.d);
+    camera.top = p.h / 2; camera.bottom = -camera.top; camera.right = camera.top * W / H; camera.left = -camera.right;
+    camera.position.set(-Math.sin(a) * Math.cos(e) * AWAY, p.ty + Math.sin(e) * AWAY, -Math.cos(a) * Math.cos(e) * AWAY);
     camera.lookAt(0, p.ty, 0);
     camera.setViewOffset(W, H, W / 2 - ox, H / 2 - oy, W, H);
     camera.updateMatrixWorld();
   }
-  /** Where the camera has to stand for a pose: angles, distance, and the shift that centres the car's picture. */
+  /** Where the camera has to stand for a pose: angles, height of the picture, and the shift that centres the car's picture. */
   function resolve(p) {
     aim(p, W / 2, H / 2);
     const lo = [9, 9], hi = [-9, -9], v = new THREE.Vector3();
     for (const o of outline) { v.copy(o).project(camera); lo[0] = Math.min(lo[0], v.x); hi[0] = Math.max(hi[0], v.x); lo[1] = Math.min(lo[1], v.y); hi[1] = Math.max(hi[1], v.y); }
-    return { az: p.az, el: p.el, d: p.d, ty: p.ty, fov: p.fov, ox: p.x - (lo[0] + hi[0]) / 2 * W / 2, oy: p.y + (lo[1] + hi[1]) / 2 * H / 2 };
+    return { az: p.az, el: p.el, h: p.h, ty: p.ty, ox: p.x - (lo[0] + hi[0]) / 2 * W / 2, oy: p.y + (lo[1] + hi[1]) / 2 * H / 2 };
   }
   const tint = (into, a, b, n, light) => into.set(a).lerp(new THREE.Color(b), n).multiplyScalar(light), lerp = THREE.MathUtils.lerp;
   /** cam: from resolve(). night, road, fast: 0..1. show: how much of the car has appeared, 0..1. turn: angle of the lights around the car. */
@@ -474,7 +459,8 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     scene.environment = envs[night > 0.5 ? 1 : 0];
     scene.environmentIntensity = lerp(D.env, N.env, night) * light * (0.3 + 0.7 * Math.abs(2 * night - 1));
     scene.environmentRotation.set(turn + road * .60, 0, 0);
-    mats.glass.clearcoat = 1 - road * .82;
+    // Parallel rays turn a flat window into one even mirror, so it reflects less than real glass
+    mats.glass.clearcoat = lerp(.45, .18, road);
     mats.glass.roughness = .05 + road * .16;
     key.intensity = lerp(D.key, N.key, night) * light; shadow.material.opacity = lerp(D.shadow, N.shadow, night);
     mats.park.emissiveIntensity = lamp * 2.6; mats.park.userData.run.value = run;
@@ -490,7 +476,6 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
       }
     }
     wind.visible = road > 0.45;
-    corners.visible = road * fast > 0.001;
     quad.material.uniforms.show.value = show;
     if (show < 1) {
       bare ??= new THREE.WebGLRenderTarget(W * scale, H * scale, { type: THREE.HalfFloatType });

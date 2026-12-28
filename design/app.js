@@ -504,11 +504,13 @@ function overlay(now) {
   g.save(); g.translate(x, y); g.scale(1, 0.55); g.translate(-x, -y); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); g.globalAlpha = 1;
 }
 
+/** The lamps can change during the opening: its clip ends in the theme it began with, then both change together. */
+function followLook() { if (welcoming || chosenLook() === S.look) return; setLook(chosenLook()); player.look(S.look); }
 async function welcome(boot) {
   if (welcoming) return; welcoming = true;
   endDrag(); S.stock = S.apps = S.split = S.music = false; S.page = 'home'; if (S.car === 'drive') setCar('park');
   screen.classList.add('welcome'); T.wide.to(1920, 0); T.beside.to(0, 0); T.road.to(0, 0); paint();
-  try { await player.welcome(() => screen.classList.remove('welcome'), WELCOME_UI, boot ? 0 : 0.45); } finally { screen.classList.remove('welcome'); welcoming = false; go(); paint(); }
+  try { await player.welcome(() => screen.classList.remove('welcome'), WELCOME_UI, boot ? 0 : 0.45); } finally { screen.classList.remove('welcome'); welcoming = false; followLook(); go(); paint(); }
 }
 
 // ── The page around ─────────────────────────────────────────────────────────
@@ -541,7 +543,7 @@ $('#shell').addEventListener('change', (e) => {
   if (name === 'zoom') return fit();
   if (name === 'rate') { rate = Number(value); player.speed(rate); for (const a of document.getAnimations()) a.playbackRate = rate; return; }
   if (name === 'car') { clearTimeout(DO.back); return setCar(value); }
-  if (name === 'look') { setLook(value); player.look(value); }
+  if (name === 'look') return followLook();
 });
 document.addEventListener('transitionrun', () => { if (rate !== 1) for (const a of document.getAnimations()) a.playbackRate = rate; });
 $('#welcome').addEventListener('click', () => welcome());
@@ -553,7 +555,7 @@ setInterval(paint, 500);
 
 // The interface starts hidden: at the first opening nothing may show before the clip
 const opening = !reduced && !new URLSearchParams(location.search).has('still');
-if (chosenLook() !== S.look) { setLook(chosenLook()); player.look(S.look); }
+followLook();
 if (!opening) { player.first(); screen.classList.remove('welcome'); }
 showConnection(); mood(); fit(); paint(); setGoal(0); $('#speedv').textContent = 0;
 requestAnimationFrame(frame);
