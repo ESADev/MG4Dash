@@ -4,6 +4,7 @@ import { wheel as luxuryWheel } from './wheel.js';
 
 export const W = 1920, H = 720;
 /** az: 0 looks at the nose, 90 at the car's left side, 180 at the tail. x, y: where the middle of the car's picture falls. */
+const DRIVE_POSE = { az: 180, el: 11.5, d: 11.4, x: 960, y: 347, ty: 0.75, fov: 20 };
 export const POSES = {
   front: { az: 0, el: 2.5, d: 6.6, x: 960, y: 370, ty: 0.62, fov: 22 },
   home: { az: 42, el: 7, d: 9.3, x: 960, y: 325, ty: 0.62, fov: 22 },
@@ -11,8 +12,8 @@ export const POSES = {
   energy: { az: 126, el: 11, d: 9.8, x: 680, y: 370, ty: 0.65, fov: 22 },
   vehicle: { az: 90, el: 4, d: 10.2, x: 725, y: 355, ty: 0.62, fov: 22 },
   settings: { az: 58, el: 9, d: 11, x: 560, y: 360, ty: 0.62, fov: 22 },
-  drive: { az: 180, el: 6.5, d: 8.6, x: 960, y: 355, ty: 0.75, fov: 26 },
-  fast: { az: 180, el: 3.6, d: 5.9, x: 960, y: 350, ty: 0.75, fov: 37 },
+  drive: DRIVE_POSE,
+  fast: DRIVE_POSE,
 };
 const WHEELS = [[-1, 0.351, -1.271], [1, 0.351, -1.271], [-1, 0.373, 1.459], [1, 0.373, 1.459]];
 export const ANCHORS = { fl: [-0.95, 0.35, -1.27], rl: [-0.95, 0.37, 1.46], port: [-0.9, 0.94, 1.72], glass: [0, 1.2, -0.55], tyreL: [-0.8, 0, 2.1], tyreR: [0.8, 0, 2.1] };
@@ -140,16 +141,6 @@ function studio(renderer, night) {
   return t;
 }
 
-function lightBars(renderer, night) {
-  const s = new THREE.Scene(); s.background = new THREE.Color(night ? 0x141a1f : 0x8f9ca5);
-  for (let k = 0; k < 12; k++) {
-    const a = k * Math.PI / 6, m = new THREE.Mesh(new THREE.PlaneGeometry(night ? 7 : 16, night ? 0.75 : 2.3), new THREE.MeshBasicMaterial({ color: new THREE.Color(night ? (k % 2 ? 0xffe9d2 : 0xdceaff) : 0xffffff).multiplyScalar(night ? 11 : 2.4), side: THREE.DoubleSide }));
-    m.position.set(0, Math.cos(a) * 9, Math.sin(a) * 9); m.lookAt(0, 0, 0); s.add(m);
-  }
-  for (const x of [-12, 12]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(26, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xcfe2ff).multiplyScalar(night ? 0.9 : 1.6), side: THREE.DoubleSide })); m.position.set(x, 1.5, 0); m.lookAt(0, 1, 0); s.add(m); }
-  const g = new THREE.PMREMGenerator(renderer), t = g.fromScene(s, 0.02).texture; g.dispose(); return t;
-}
-
 const glow = (stops, w = 256, h = 256) => {
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d'), g = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
   stops.forEach(([a, col]) => g.addColorStop(a, col)); x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -204,7 +195,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   renderer.setSize(w, h, false);
   renderer.toneMapping = THREE.NeutralToneMapping;
   const big = new THREE.WebGLRenderTarget(W * scale, H * scale, { type: THREE.HalfFloatType, samples: 4 });
-  const envs = [[studio(renderer, false), studio(renderer, true)], [lightBars(renderer, false), lightBars(renderer, true)]];
+  const envs = [studio(renderer, false), studio(renderer, true)];
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, W / H, 0.1, 200);
   const palette = await new THREE.TextureLoader().loadAsync('local/andes_grey.png');
   palette.colorSpace = THREE.SRGBColorSpace; palette.flipY = false; palette.magFilter = palette.minFilter = THREE.NearestFilter; palette.generateMipmaps = false;
@@ -260,82 +251,121 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   scene.add(car, mirror);
 
   const val = (value) => ({ value });
-  const u = { zenith: val(new THREE.Color()), horizon: val(new THREE.Color()), floor: val(new THREE.Color()), mirror: val(0.8), night: val(0), move: val(0), road: val(0), fast: val(0), light: val(1), tail: val(0), mid: val(960), half: val(460), time: val(0) };
+  const u = { zenith: val(new THREE.Color()), horizon: val(new THREE.Color()), floor: val(new THREE.Color()), mirror: val(0.8), night: val(0), move: val(0), road: val(0), fast: val(0), light: val(1), tail: val(0), mid: val(960), half_: val(460) };
   const pos = 'varying vec3 p; void main(){ p=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }';
-  const shared = `varying vec3 p; uniform vec3 zenith,horizon,tarmac; uniform float mirror,night,move,road,fast,light,tail,mid,half_,time;
-    float h1(vec2 q){ return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453); }
-    float noise(vec2 q){ vec2 i=floor(q),f=fract(q); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
-    // The same, repeating after n cells, so that the road closes on itself
-    float lap(vec2 q,float n){ vec2 i=floor(q),f=fract(q); f=f*f*(3.-2.*f); float a=mod(i.y,n),b=mod(i.y+1.,n); return mix(mix(h1(vec2(i.x,a)),h1(vec2(i.x+1.,a)),f.x),mix(h1(vec2(i.x,b)),h1(vec2(i.x+1.,b)),f.x),f.y); }
-    // The middle belongs to the scene. Behind the columns of text and the row of keys it is calm
-    float veil(){ vec2 f=gl_FragCoord.xy/${scale.toFixed(1)}; return (1.-.96*smoothstep(half_*.72,half_*1.02,abs(f.x-mid)))*mix(.12,1.,smoothstep(105.,215.,f.y)); }`;
-  const us = { ...u, half_: u.half, tarmac: u.floor };
+  const shared = `varying vec3 p; uniform vec3 zenith,horizon,floorColor; uniform float mirror,night,move,road,fast,light,tail,mid,half_;
+    vec2 pixel(){ return gl_FragCoord.xy/${scale.toFixed(1)}; }
+    // Respect the margins used for the controls.
+    float veil(){ vec2 f=pixel(); return (1.-.96*smoothstep(half_*.72,half_*1.02,abs(f.x-mid)))*mix(.12,1.,smoothstep(105.,215.,f.y)); }
+    vec3 windBackdrop(){
+      vec2 v=(pixel()-vec2(960.,390.))/vec2(710.,540.);
+      float body=exp(-dot(v,v)*1.3);
+      vec3 edge=mix(vec3(.48,.50,.52),vec3(.018,.021,.026),night);
+      vec3 centre=mix(vec3(.70,.72,.74),vec3(.067,.071,.082),night);
+      // A soft bloom in the wake, behind the silhouette and its reflection.
+      vec2 plume=vec2((abs(v.x)-.37)*7.,(v.y+.13)*2.1);
+      vec3 glow=mix(vec3(.18,.11,.09),vec3(.11,.012,.008),night);
+      return (mix(edge,centre,body)+fast*glow*exp(-dot(plume,plume)))*light;
+    }`;
+  const us = { ...u, floorColor: u.floor };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(180, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: us, vertexShader: pos,
-    fragmentShader: shared + `void main(){ vec3 d=normalize(p); float h=d.y; vec3 c=mix(horizon,zenith,smoothstep(0.,.34,h));
-      float a=atan(d.x,-d.z);
-      // Two ranges of hills on the way ahead, and the light behind them
-      float ahead=exp(-a*a*2.2);
-      vec3 dawn=mix(vec3(1.,.93,.82),vec3(.60,.40,.36),night);
-      c+=road*light*dawn*ahead*exp(-max(h,0.)*mix(16.,9.,fast))*mix(mix(.16,.10,night),mix(.42,.30,night),fast);
-      c*=1.-.30*fast*(1.-night)*(1.-ahead*.9);
-      c=mix(c,vec3(1.,.74,.48),.75*fast*(1.-night)*ahead*exp(-max(h,0.)*7.));
-      float r1=.030+.050*noise(vec2(a*5.+3.,1.))+.012*noise(vec2(a*23.,4.)), r2=.012+.034*noise(vec2(a*9.+9.,7.))+.007*noise(vec2(a*41.,2.));
-      vec3 far=mix(horizon,zenith*mix(.82,.75,night),.45), near=mix(horizon,mix(vec3(.30,.38,.42),vec3(.006,.010,.013),night)*light,.62);
-      c=mix(c,far,road*(1.-smoothstep(r1-.0015,r1+.0015,h))*step(0.,h)); c=mix(c,near,road*(1.-smoothstep(r2-.0012,r2+.0012,h))*step(-.002,h));
-      // Behind the text: one even tone instead of hills and glow
-      c=mix(c,mix(horizon,zenith,smoothstep(0.,.34,h)),road*(1.-veil())*.82);
-      gl_FragColor=vec4(c,1.); }` }));
+    fragmentShader: shared + `void main(){
+      vec3 studio=mix(horizon,zenith,smoothstep(0.,.34,normalize(p).y));
+      gl_FragColor=vec4(mix(studio,windBackdrop(),road),1.);
+    }` }));
   sky.renderOrder = -2;
   const ground = new THREE.Mesh(new THREE.CircleGeometry(178, 128), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: us, vertexShader: pos,
-    fragmentShader: shared + `void main(){ float r=length(p.xz), x=abs(p.x), z=p.z-move; vec3 c=mix(tarmac,horizon,smoothstep(3.,mix(34.,120.,road),r));
-      float haze=1.-smoothstep(20.,120.,r), v=veil();
-      if(road>.001){
-        vec3 tar=mix(tarmac*.80,tarmac*.62,night), land=mix(tarmac*1.02,tarmac*.42,night);
-        float grain=mix(lap(vec2(p.x*9.,z),144.)*.6+lap(vec2(p.x*23.,z*2.25),324.)*.4,lap(vec2(p.x*9.,z*.125),18.)*.6+lap(vec2(p.x*23.,z/6.),24.)*.4,fast);
-        vec3 way=mix(land,tar,1.-smoothstep(5.75,5.95,x)); way*=1.+(grain-.5)*mix(.10,.34,fast)*haze*v;
-        // Lane marks: the shutter smears them as the car gets faster
-        float soft=mix(.04,.34,fast), k=fract(z/12.), dash=smoothstep(0.,soft,k)*(1.-smoothstep(.36,.36+soft,k));
-        float px=fwidth(p.x)*1.2, mark=(1.-smoothstep(.065,.065+px,abs(x-1.85)))*dash+(1.-smoothstep(.07,.07+px,abs(x-5.45)));
-        way=mix(way,mix(vec3(1.),vec3(.62,.70,.75),night)*light,min(mark,1.)*haze*mix(.85,.62,night)*mix(.22,1.,v));
-        // Pools of the street lamps every 24 m; they run into one another at speed
-        float zone=(fract(z/24.)-.5)*24., pool=exp(-(zone*zone/mix(20.,120.,fast)+(x-4.6)*(x-4.6)/9.));
-        way+=night*light*vec3(1.,.74,.48)*pool*haze*mix(.15,.03,fast)*v;
-        // The tail lights on the wet road behind
-        float back=smoothstep(1.9,3.4,p.z)*exp(-max(p.z-2.1,0.)*mix(.95,.40,fast)), lampx=exp(-pow(abs(x-.62)/mix(.34,.22,fast),2.));
-        way+=vec3(1.,.05,.03)*tail*mix(.12,.5,night)*back*(lampx*.55+.12*exp(-x*x))*(.8+.4*lap(vec2(p.x*14.,z*.5),72.));
-        way=mix(way,tar,(1.-v)*.8);
-        c=mix(c,mix(way,horizon,smoothstep(30.,130.,r)),road);
-      }
-      gl_FragColor=vec4(c,mix(mirror,1.,smoothstep(2.2,6.,r))); }` }));
+    fragmentShader: shared + `void main(){
+      float r=length(p.xz);
+      vec3 studio=mix(floorColor,horizon,smoothstep(3.,34.,r));
+      float contact=exp(-dot(p.xz*vec2(.56,.26),p.xz*vec2(.56,.26)));
+      float tailLight=smoothstep(1.9,3.,p.z)*exp(-max(p.z-2.1,0.)*.85);
+      float lampX=(abs(p.x)-.63)/.38;
+      tailLight*=exp(-lampX*lampX);
+      vec3 nearCar=windBackdrop()*(1.-.38*contact)+vec3(1.,.04,.025)*tail*tailLight*.42;
+      vec3 color=mix(studio,nearCar,road);
+      float opacity=mix(mirror,1.,smoothstep(2.2,6.,r));
+      opacity*=1.-road*smoothstep(3.,9.,r);
+      gl_FragColor=vec4(color,opacity);
+    }` }));
   ground.rotation.x = -Math.PI / 2;
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 5.9), new THREE.MeshBasicMaterial({ map: glow([[0, 'rgba(0,0,0,1)'], [0.5, 'rgba(0,0,0,.86)'], [0.75, 'rgba(0,0,0,.3)'], [1, 'rgba(0,0,0,0)']]), transparent: true, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.004; shadow.renderOrder = 1;
   scene.add(sky, ground, shadow);
 
-  // ── The road's furniture. Everything comes out of the distance and dissolves before it reaches the text.
-  const moving = (geometry, count, seed, vertex, fragment, additive) => {
-    const m = new THREE.InstancedMesh(geometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: us, blending: additive ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: `attribute vec4 seed; varying vec3 p; varying vec4 s; varying vec3 l; uniform float move,fast,time,night; void main(){ s=seed; l=position; vec3 q=position; ${vertex} p=q; gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }`,
+  // Wind moves around the fixed car. The paths wrap over 144 m and fade before both ends.
+  const moving = (geometry, count, seed, vertex, fragment) => {
+    const m = new THREE.InstancedMesh(geometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: us,
+      vertexShader: `attribute vec4 seed; varying vec3 p; varying vec4 s; varying vec3 l; uniform float move,fast,night; void main(){
+        s=seed; l=position; vec3 q; ${vertex}
+        p=q; gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);
+      }`,
       fragmentShader: shared.replace('varying vec3 p;', 'varying vec3 p; varying vec4 s; varying vec3 l;') + `void main(){ ${fragment} }` }), count);
-    geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(count * 4).map((_, i) => seed(Math.floor(i / 4), i % 4)), 4));
+    const seeds = Float32Array.from({ length: count * 4 }, (_, i) => seed(Math.floor(i / 4), i % 4));
+    geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4));
     m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m;
   };
   const rnd = (n) => { const x = Math.sin(n * 78.233 + 4.1) * 43758.5453; return x - Math.floor(x); };
-  // Street lamps (night) and marker posts (day), 24 m apart
-  const posts = moving(new THREE.BoxGeometry(1, 1, 1), 24, (i, c) => [i % 2 ? 1 : -1, Math.floor(i / 2), i % 2, 0][c],
-    'float side=seed.x, z=mod(seed.y*24.+12.+move,288.)-282.; q=vec3(side*7.4,0.,z)+vec3(position.x*.09,(position.y+.5)*5.4,position.z*.09);',
-    'float d=-p.z, a=smoothstep(26.,44.,d)*(1.-smoothstep(130.,230.,d))*road*(1.-fast*.85)*veil(); vec3 c=mix(vec3(.36,.42,.45),vec3(.05,.06,.07),night); gl_FragColor=vec4(c*light,a);');
-  const heads = moving(new THREE.PlaneGeometry(1, 1), 24, (i, c) => [i % 2 ? 1 : -1, Math.floor(i / 2), 0, 0][c],
-    'float z=mod(seed.y*24.+12.+move,288.)-282.; q=vec3(seed.x*5.9,5.4,z)+vec3(position.x*2.6,position.y*1.5,0.);',
-    'float d=-p.z, a=smoothstep(20.,38.,d)*(1.-smoothstep(150.,250.,d))*road*night*light*veil(); vec2 e=l.xy*2.; float g=exp(-dot(e*vec2(1.,1.6),e)*5.)*.8+exp(-(e.x*e.x*6.+e.y*e.y*260.))*1.6; gl_FragColor=vec4(vec3(1.,.80,.56)*g*a*mix(1.,.6,fast),0.);', true);
-  // Fast only: threads of light, and arches the car flies through
-  const threads = moving(new THREE.BoxGeometry(1, 1, 1), 190, (i, c) => rnd(i * 4 + c),
-    'float a=seed.x*6.2832, rad=2.7+seed.y*seed.y*9.; float sp=170./288.*(2.+floor(seed.w*3.999)), len=mix(2.,9.+seed.z*13.,fast); float z=mod(seed.z*170.+move*sp,170.)-150.; q=vec3(cos(a)*rad*1.25,.06+abs(sin(a))*rad*.62,z)+vec3(position.xy*(.010+.014*seed.w)*mix(1.5,1.,night),position.z*len);',
-    'float d=9.-p.z, a=smoothstep(0.,9.,d)*(1.-smoothstep(70.,150.,d))*fast*road*veil(); a*=smoothstep(-.5,.5,l.z)*.9+.1; vec3 c=s.w>.80?vec3(1.,.20,.12):(s.w>.62?vec3(1.,.72,.42):vec3(.72,.88,1.)); vec3 day=s.w>.80?vec3(.80,.16,.10):(s.w>.45?vec3(.05,.11,.16):vec3(1.)); gl_FragColor=mix(vec4(day*a*.8,a*.8),vec4(c*a*1.5,0.),night);', true);
-  const arches = moving(new THREE.TorusGeometry(1, 0.0045, 6, 96, Math.PI), 6, (i, c) => [i, i % 2, 0, 0][c],
-    'float z=mod(seed.x*34.+move*340./288.,204.)-198.; q=vec3(position.x*7.6,position.y*4.9,z+position.z*7.);',
-    'float d=-p.z, a=smoothstep(12.,40.,d)*(1.-smoothstep(90.,190.,d))*fast*road*light*veil(); vec3 c=s.y>.5?vec3(1.,.24,.14):vec3(.70,.87,1.); vec3 day=s.y>.5?vec3(.82,.20,.13):vec3(1.); gl_FragColor=mix(vec4(day*a,a),vec4(c*a*1.7,0.),night);', true);
-  const furniture = [posts, heads, threads, arches];
+  const wind = moving(new THREE.BoxGeometry(1, 1, 1, 1, 1, 18), 132, (i, c) => rnd(i * 4 + c), `
+    float a=pow(fract(2.*seed.x),1.5)*1.57;
+    float side=seed.x<.5?-1.:1.;
+    float radius=1.30+seed.y*seed.y*4.6;
+    float speed=mix(1.,2.,step(.55,seed.y))*96./144.;
+    float len=mix(2.1+seed.z*4.5,6.2+seed.z*10.8,fast);
+    float z=mod(seed.z*96.+move*speed,96.)-75.+position.z*len;
+    float offset=(z-.9)*.19;
+    float wake=exp(-offset*offset)*(.32+.18*seed.y);
+    vec2 crossSection=vec2(side*(.65+cos(a)*(radius+wake)),.08+abs(sin(a))*(radius*.85+wake*.3));
+    float width=(.014+.016*seed.y)*mix(1.,1.22,fast);
+    q=vec3(crossSection+position.xy*width,z);
+    q.y+=.046*(z-sqrt(z*z+22.));
+  `, `
+    float visibility=smoothstep(-64.,-28.,p.z)*(1.-smoothstep(.5,7.,p.z))*veil();
+    float taper=smoothstep(-.49,.20,l.z)*(1.-smoothstep(.30,.50,l.z));
+    float density=mix(.45+.45*(1.-s.y),1.,fast);
+    float color=s.w<.55?.065:1.45;
+    vec3 neutral=mix(vec3(color*.78,color*.84,color*.89),vec3(.59,.67,.77),night);
+    vec3 red=mix(vec3(.60,.16,.14),vec3(.94,.21,.18),night);
+    vec3 tint=mix(neutral,red,step(.87,s.w)*mix(.30,.85,fast));
+    gl_FragColor=vec4(tint*light,visibility*taper*density*road*mix(mix(.38,.24,night),.46,fast));
+  `);
+  // A sheet of air bends around each rear quarter. Its luminous crests follow the
+  // same curve, so changes in speed never change the stationary silhouette.
+  const streams = moving(new THREE.PlaneGeometry(1, 1, 1, 100), 12,
+    (i, c) => [i % 2 ? 1 : -1, Math.floor(i / 2) / 5, rnd(i), i % 8 < 2 ? 1 : 0][c], `
+    float z=position.y*36.-11.;
+    float arc=exp(-pow(abs((z+1.2)*.23),2.));
+    float spread=smoothstep(1.,7.,z);
+    float x=1.06+seed.y*.91+.14*arc+.56*spread;
+    float y=.23+seed.y*.69+arc*(.24+.17*seed.y)+.046*(z-sqrt(z*z+18.));
+    q=vec3(seed.x*(x+position.x*.25),y+position.x*.18,z);
+  `, `
+    float along=(p.z-move)*6.283185/12.+s.z*4.;
+    float pulse=pow(.5+.5*cos(along),2.);
+    float mask=smoothstep(-23.,-5.,p.z)*(1.-smoothstep(2.,6.,p.z))*veil();
+    float core=exp(-l.x*l.x*560.), fringe=exp(-l.x*l.x*20.);
+    float alpha=(core+.12*fringe)*(.08+.92*pulse)*mask*road;
+    vec3 pearl=mix(vec3(1.6),vec3(.57,.68,.78),night);
+    vec3 ember=mix(vec3(.68,.025,.012),vec3(1.2,.05,.022),night);
+    vec3 tint=mix(pearl,ember,s.w*mix(.20,1.,fast));
+    gl_FragColor=vec4(tint*light,alpha*mix(.42,.91,fast));
+  `);
+  // A set of softly lit, open frames unfolds from behind the car at high speed.
+  const corners = moving(new THREE.PlaneGeometry(1, 1), 6, (i, c) => [i / 6, i % 3, 0, 0][c], `
+    float z=mod(seed.x*96.+move*96./144.,96.)-77.;
+    q=vec3(position.x*4.65,1.25+position.y*3.2+.142*min(0.,z),z);
+  `, `
+    vec2 xy=abs(l.xy)*vec2(4.65,3.2);
+    vec2 delta=xy-vec2(1.98,1.26);
+    float d=abs(length(max(delta,0.))+min(max(delta.x,delta.y),0.)-.22);
+    float outer=smoothstep(.34,1.33,xy.x)*smoothstep(.16,1.,xy.y);
+    float core=1.-smoothstep(.008,.012+fwidth(d),d);
+    float halo=exp(-d*24.);
+    float visibility=smoothstep(-48.,-19.,p.z)*(1.-smoothstep(-2.,5.,p.z));
+    vec3 pearl=mix(vec3(1.6),vec3(.69,.74,.82),night);
+    vec3 tint=mix(vec3(.94,.055,.032),pearl,step(.5,s.y));
+    gl_FragColor=vec4(tint*light,(core*.78+halo*.21)*outer*visibility*veil()*road*fast);
+  `);
   const key = new THREE.DirectionalLight(0xfff4e4, 1); key.position.set(-6, 8, -4); scene.add(key);
 
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: big.texture }, fade: { value: 1 } },
@@ -367,22 +397,22 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   }
   const tint = (into, a, b, n, light) => into.set(a).lerp(new THREE.Color(b), n).multiplyScalar(light), lerp = THREE.MathUtils.lerp;
   /** cam: from resolve(). night, road, fast: 0..1. turn: angle of the lights around the car. */
-  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, bob = 0, pitch = 0, mid = 960, half = 460 } = {}) {
+  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, mid = 960, half = 460 } = {}) {
     const D = LOOK.day, N = LOOK.night;
     aim(cam);
     tint(u.zenith.value, D.zenith, N.zenith, night, light); tint(u.horizon.value, D.horizon, N.horizon, night, light); tint(u.floor.value, D.floor, N.floor, night, light);
-    u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.light.value = light; u.mid.value = mid; u.half.value = half;
-    // The lights change over while they are low
-    const drive = road > 0.5 ? 1 : 0, dip = (0.3 + 0.7 * Math.abs(2 * night - 1)) * (0.5 + 0.5 * Math.abs(2 * road - 1));
-    scene.environment = envs[drive][night > 0.5 ? 1 : 0];
-    scene.environmentIntensity = lerp(D.env, N.env, night) * light * dip * (drive ? lerp(1, lerp(0.62, 0.42, fast), night) : 1);
-    scene.environmentRotation.set(drive ? move / 24 * Math.PI / 6 * 2 : turn, 0, 0);
+    u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.light.value = light; u.mid.value = mid; u.half_.value = half;
+    scene.environment = envs[night > 0.5 ? 1 : 0];
+    scene.environmentIntensity = lerp(D.env, N.env, night) * light * (0.3 + 0.7 * Math.abs(2 * night - 1));
+    scene.environmentRotation.set(turn + road * .60, 0, 0);
+    mats.glass.clearcoat = 1 - road * .82;
+    mats.glass.roughness = .05 + road * .16;
     key.intensity = lerp(D.key, N.key, night) * light; shadow.material.opacity = lerp(D.shadow, N.shadow, night);
     mats.park.emissiveIntensity = lamp * 2.6; mats.park.userData.run.value = run;
     const red = lamp * 1.5; mats.tail.emissiveIntensity = red; u.tail.value = red * light * 0.3;
-    for (const [o, s] of [[car, 1], [mirror, -1]]) { o.position.y = bob * s; o.rotation.x = pitch * s; }
     for (const m of wheels) m.rotation.x = angle;
-    for (const m of furniture) m.visible = road > 0.001;
+    wind.visible = streams.visible = road > 0.001;
+    corners.visible = road * fast > 0.001;
     renderer.setRenderTarget(big); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(post, flat);
   }

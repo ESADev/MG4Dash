@@ -28,7 +28,10 @@ function noise(x, y) {
   const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-export const WAITING = { night: [[9, 17, 22], [15, 48, 62], [38, 72, 118], [112, 50, 74], [206, 116, 84]], day: [[232, 237, 238], [168, 208, 222], [120, 166, 226], [240, 176, 160], [255, 226, 190]] };
+export const WAITING = {
+  night: [[13, 13, 13], [36, 36, 36], [76, 76, 76], [157, 32, 32], [237, 237, 237]],
+  day: [[251, 251, 251], [222, 222, 222], [162, 162, 162], [199, 40, 40], [54, 54, 54]],
+};
 /** Draws five colours, from the ground to the light, drifting. */
 export function soup(canvas) {
   const W = canvas.width = 96, H = canvas.height = 36, g = canvas.getContext('2d'), img = g.createImageData(W, H);

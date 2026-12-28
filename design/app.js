@@ -17,9 +17,9 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const key = (id, icon, text, more = '') => `<button class="key" data-t="${id}" ${more}>${icon ? (icon[0] === '<' ? icon : ic(icon)) : ''}${text}</button>`;
 const warmKey = (id, icon, text, name, levels) => `<button class="key warm" data-t="${id}" aria-label="${name}">${icon}${text}${levels ? `<span class="dots" data-level="${id}">${'<i></i>'.repeat(levels)}</span>` : ''}</button>`;
 const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:${y}px;${w ? `width:${w}px;` : ''}--n:${n};${more}">${html}</div>`;
-const S = { page: 'home', apps: false, split: false, look: 'night', car: 'park', temp: 21.5, fan: 3, play: true, limit: 80, mode: 'Normal', regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
+const S = { page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 21.5, fan: 3, play: true, limit: 80, mode: 'Normal', regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
   fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
-  ac: true, oto: true, ic: false, arka: false, kd: 1, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, yuz: true, ayak: false, cam: false };
+  ac: true, oto: true, ic: false, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, yuz: true, ayak: false, cam: false };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let rate = 1;
 /** A small movement on one element; `scale`, `rotate` and `translate` leave its own transform alone. */
@@ -39,59 +39,66 @@ const play = `<button class="round" aria-label="Oynat ya da duraklat" data-a="pl
 const skip = (d) => `<button class="round" aria-label="${d < 0 ? 'Önceki' : 'Sonraki'}" data-a="skip:${d}">${ic(d < 0 ? 'skip-back' : 'skip-forward')}</button>`;
 const song = '<div class="title"><b data-song="0"></b><span class="soft" data-song="1"></span></div>';
 const heat = `<div class="row heat"><button class="round" aria-label="Isıyı azalt" data-a="temp:-0.5">${ic('minus')}</button><span class="temp" data-v="temp"></span><button class="round" aria-label="Isıyı artır" data-a="temp:0.5">${ic('plus')}</button></div>`;
-const seg = (id, list) => `<div class="seg" data-seg="${id}"><i style="width:calc((100% - 12px)/${list.length})"></i>${list.map((t) => `<button data-a="${id}:${t}">${t}</button>`).join('')}</div>`;
+const seg = (id, list) => `<div class="seg" data-seg="${id}"><i></i>${list.map((t) => `<button data-a="${id}:${t}">${t}</button>`).join('')}</div>`;
 const slide = (id, icon, text, min, max, step) => `<label class="slide"><i data-fill="${id}"></i><span>${ic(icon, 0, id === 'fan' ? 'fan' : '')}${text}<b data-v="${id}"></b></span><input type="range" aria-label="${text}" data-r="${id}" min="${min}" max="${max}" step="${step}"></label>`;
+const tyres = [
+  ['Ön sol', 2.5], ['Ön sağ', 2.4], ['Arka sol', 2.6], ['Arka sağ', 2.5],
+];
+const auxVoltage = 13.8;
 const bars = [14, 15, 13, 12, 16, 19, 22, 18, 15, 13, 12, 11, 13, 14, 16, 15, 17, 21, 24, 19, 15, 13, 12, 14, 13];
 
 $('#ui').innerHTML = `
 <nav id="rail"><span class="thumb"></span>${RAIL.map(([p, i, t]) => `<button data-a="page:${p}" data-p="${p}" aria-label="${t}">${ic(i, 40)}</button>`).join('')}</nav>
 <section class="page" data-page="home">
   ${at(168, 44, 0, 0, '<div class="clock" data-v="clock"></div><div class="soft" style="margin-top:10px">28 Aralık Pazartesi</div>')}
-  ${at(1500, 48, 372, 0, `<div class="row soft" style="justify-content:flex-end;gap:22px">${ic('bluetooth', 28)}${ic('signal', 28)}</div>`)}
+  ${at(1500, 48, 372, 0, `<div class="row soft phone-status" style="justify-content:flex-end;gap:22px">${ic('bluetooth', 28)}${ic('signal', 28)}${ic('bluetooth-off', 28)}</div>`)}
   ${at(168, 236, 330, 1, `<div class="swap"><div data-only="park charge"><div class="big"><span data-v="range"></span><small>km</small></div></div><div data-only="drive"><div class="big speed"><span data-v="speed"></span><small>km/sa</small></div></div></div>
      <div class="row" style="margin:26px 0 14px;justify-content:space-between"><span data-v="soc"></span><div class="swap end"><span class="soft" data-only="park charge" data-v="avg"></span><span class="soft" data-only="drive" data-v="range2"></span></div></div><div class="bar"><i data-soc></i></div>`)}
-  ${at(1440, 116, 432, 2, `<button class="auto" data-a="split">${ic('navigation', 44)}<span><b>Android Auto</b><small>Telefon bağlı</small></span>${ic('arrow-up-right')}</button>`)}
-  ${at(1440, 256, 432, 3, `<div class="player" data-a="music"><div class="row"><button class="cover" aria-label="Müzikçaları aç" data-a="music"></button>${song}<span class="from" data-from></span></div><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
-  ${at(168, 604, 900, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 7, 1)}</div></div>`)}
-  ${at(1440, 604, 432, 5, `<div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
+  ${at(1440, 100, 432, 2, `<button class="auto" data-a="split">${ic('navigation', 44)}<span><b>Android Auto</b><small data-connection>Telefon bağlı</small></span>${ic('arrow-up-right')}</button>`)}
+  ${at(1440, 236, 432, 3, `<div class="player"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}<span class="from" data-from></span></button><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
+  ${at(168, 584, 1000, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 7, 1)}</div></div>`)}
+  ${at(1440, 584, 432, 5, `<div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
 </section>
 <section class="page" data-page="climate" style="--from:60px">
-  ${at(960, 48, 900, 0, `<div class="row" style="justify-content:space-between"><h2>Klima</h2><span class="soft">Dışarısı 9°, içerisi 18°</span></div>`)}
-  ${at(960, 130, 900, 1, `<div class="row" style="justify-content:space-between"><button class="round" style="width:112px;height:112px" aria-label="Isıyı azalt" data-a="temp:-0.5">${ic('minus', 48)}</button><div class="big" style="font-size:148px"><span data-v="temp"></span></div><button class="round" style="width:112px;height:112px" aria-label="Isıyı artır" data-a="temp:0.5">${ic('plus', 48)}</button></div>`)}
-  ${at(960, 300, 900, 2, slide('fan', 'fan', 'Fan', 0, 7, 1))}
-  ${at(960, 404, 900, 3, `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}${key('ic', 'refresh-cw', 'İç hava')}${key('arka', 'heater', 'Arka cam')}${key('cam', 'wind', 'Ön cam')}${key('yuz', 'arrow-up-right', 'Yüz')}${key('ayak', 'footprints', 'Ayak')}${warmKey('dir', HELM, 'Direksiyon', 'Direksiyon ısıtma')}</div>`)}
-  ${at(960, 596, 900, 4, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${warmKey('kd', SEAT, 'Sürücü', 'Sürücü koltuğu ısıtma', 3)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), 'Yolcu', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
+  ${at(944, 32, 928, 0, `<div class="row" style="justify-content:space-between"><h2>Klima</h2><span class="soft">Dışarısı 9°, içerisi 18°</span></div>`)}
+  ${at(944, 92, 928, 1, `<div class="row" style="justify-content:space-between"><button class="round" style="width:112px;height:112px" aria-label="Isıyı azalt" data-a="temp:-0.5">${ic('minus', 48)}</button><div class="big" style="font-size:130px"><span data-v="temp"></span></div><button class="round" style="width:112px;height:112px" aria-label="Isıyı artır" data-a="temp:0.5">${ic('plus', 48)}</button></div>`)}
+  ${at(944, 232, 928, 2, slide('fan', 'fan', 'Fan', 0, 7, 1))}
+  ${at(944, 352, 928, 3, `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}${key('ic', 'refresh-cw', 'İç hava')}${key('arka', 'heater', 'Arka cam')}${key('cam', 'wind', 'Ön cam')}${key('yuz', 'arrow-up-right', 'Yüz')}${key('ayak', 'footprints', 'Ayak')}${warmKey('dir', HELM, 'Direksiyon', 'Direksiyon ısıtma')}</div>`)}
+  ${at(944, 584, 928, 4, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${warmKey('kd', SEAT, 'Sürücü', 'Sürücü koltuğu ısıtma', 3)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), 'Yolcu', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
 </section>
 <section class="page" data-page="energy" style="--from:60px">
   ${at(168, 48, 500, 0, '<h2>Enerji</h2>')}
   ${at(1240, 48, 632, 1, `<div class="row" style="align-items:flex-end;justify-content:space-between"><div class="big"><span data-v="socn"></span><small>%</small></div><div style="text-align:right"><div style="font-size:44px"><span data-v="range"></span> km</div><span class="soft" data-v="chg"></span></div></div><div class="bar" style="margin-top:26px;height:16px;border-radius:8px"><i data-soc></i></div>`)}
   ${at(1240, 250, 632, 2, slide('limit', 'plug-zap', 'Şarj sınırı', 40, 100, 5))}
-  ${at(1240, 372, 632, 3, `<div class="row" style="justify-content:space-between;margin-bottom:20px"><span>Son 50 km tüketimi</span><span class="soft">ortalama 15,4 kWh/100 km</span></div><div class="chart">${bars.map((v, k) => `<i style="height:${v / 24 * 100}%;--k:${k}" ${v > 20 ? 'class="hi"' : ''}></i>`).join('')}</div>`)}
-  ${at(1240, 604, 632, 4, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${key('v2l', 'plug-zap', 'Dışarı güç ver')}${key('isit', 'thermometer', 'Bataryayı ısıt')}</div>`)}
+  ${at(1240, 378, 632, 3, `<div class="row" style="justify-content:space-between;margin-bottom:20px"><span>Son 50 km tüketimi</span><span class="soft">ortalama 15,4 kWh/100 km</span></div><div class="chart">${bars.map((v, k) => `<i style="height:${v / 24 * 100}%;--k:${k}" ${v > 20 ? 'class="hi"' : ''}></i>`).join('')}</div>`)}
+  ${at(1240, 584, 632, 4, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${key('v2l', 'plug-zap', 'Dışarı güç ver')}${key('isit', 'thermometer', 'Bataryayı ısıt')}</div>`)}
 </section>
 <section class="page" data-page="vehicle" style="--from:60px">
   ${at(168, 48, 500, 0, '<h2>Araç</h2>')}
-  <div data-tag="fl" class="tag"><b>2,5 bar</b><span class="soft">ön lastikler</span></div><div data-tag="rl" class="tag" style="--n:1"><b>2,6 bar</b><span class="soft">arka lastikler</span></div>
-  ${at(1330, 48, 542, 1, `<div style="margin-bottom:16px">Sürüş modu</div>${seg('mode', ['Kar', 'Eko', 'Normal', 'Spor'])}`)}
-  ${at(1330, 212, 542, 2, `<div style="margin-bottom:16px">Geri kazanım</div>${seg('regen', ['Düşük', 'Orta', 'Yüksek', 'Oto'])}`)}
-  ${at(1330, 384, 542, 3, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${key('tek', '', 'Tek pedal')}${key('serit', 'route', 'Şerit takip')}${key('carp', 'shield', 'Çarpışma')}${key('hiz', 'gauge', 'Hız uyarısı')}${key('kilit', LOCK, '<span data-v="kilit"></span>')}${key('kam', 'camera', '360° kamera')}</div>`)}
+  ${at(212, 558, 1026, 1, `<div class="readings">
+    ${tyres.map(([label, pressure]) => `<div><span class="soft">${label}</span><b>${tr(pressure)} <small>bar</small></b></div>`).join('')}
+    <div><span class="soft">${ic('battery-charging', 28)} Akü</span><b>${tr(auxVoltage)} <small>V</small></b></div>
+  </div>`)}
+  ${at(1300, 30, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', ['Kar', 'Eko', 'Normal', 'Spor'])}`)}
+  ${at(1300, 198, 572, 2, `<div class="group-title">Geri kazanım</div>${seg('regen', ['Düşük', 'Orta', 'Yüksek', 'Oto'])}`)}
+  ${at(1300, 358, 572, 3, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">${key('tek', '', 'Tek pedal')}${key('serit', 'route', 'Şerit takip')}${key('carp', 'shield', 'Çarpışma')}${key('hiz', 'gauge', 'Hız uyarısı')}${key('kilit', LOCK, '<span data-v="kilit"></span>')}${key('kam', 'camera', '360° kamera')}</div>`)}
 </section>
 <section class="page" data-page="settings" style="--from:60px">
   ${at(1100, 48, 772, 0, '<h2>Sürüş ekranı ayarları</h2>')}
   ${at(1100, 140, 772, 1, key('scene', 'car', 'Sürüş animasyonu', 'style="width:100%"'))}
-  ${at(1100, 256, 772, 2, `${slide('fastAt', 'gauge', 'Hızlı sahneye geçiş', 60, 160, 5)}<p class="soft" style="margin:18px 4px 0;line-height:1.4">Bu hızın üstünde hızlı sürüş sahnesi başlar. Hız 5 km/sa altına düşünce normal sahneye döner.</p>`)}
-  ${at(1100, 440, 772, 3, `<button class="key" style="width:100%" data-a="try">${ic('chevrons-right')}Hızlı sahneyi dene</button>`)}
+  ${at(1100, 264, 772, 2, `${slide('fastAt', 'gauge', 'Hızlı sahneye geçiş', 60, 160, 5)}<p class="soft" style="margin:18px 4px 0;line-height:1.4">Bu hızın üstünde hızlı sürüş sahnesi başlar. Hız 5 km/sa altına düşünce normal sahneye döner.</p>`)}
+  ${at(1100, 492, 772, 3, `<button class="key" style="width:100%" data-a="try">${ic('chevrons-right')}Hızlı sahneyi dene</button>`)}
 </section>
 <section id="side">
-  <div style="left:36px;top:34px;--n:0"><div class="clock" style="font-size:52px" data-v="clock"></div></div>
-  <button class="round" style="right:32px;top:24px;--n:0" aria-label="Android Auto'yu kapat, tam ekrana dön" data-a="split">${ic('maximize-2')}</button>
-  <div style="left:36px;top:366px;right:36px;--n:1"><div class="row line"><div class="swap"><span data-only="park charge"><span data-v="range"></span> km</span><span data-only="drive"><span data-v="speed"></span> km/sa</span></div><span class="soft" data-v="soc"></span></div><div class="bar"><i data-soc></i></div></div>
-  <div id="sidebody" style="left:36px;top:474px;right:36px;--n:2">
-    <div data-side="media"><div class="row mini" data-a="music"><button class="cover" aria-label="Müzikçaları aç" data-a="music"></button>${song}${play}${skip(1)}</div></div>
-    <div data-side="climate"><div class="row mini" style="justify-content:space-between">${heat}${key('ac', '', 'A/C')}${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}</div></div>
-    <div data-side="vehicle"><div style="padding-top:22px">${seg('mode', ['Kar', 'Eko', 'Normal', 'Spor'])}</div></div>
+  <div class="side-clock clock" data-v="clock"></div>
+  <button class="round close-aa" aria-label="Android Auto'yu kapat, tam ekrana dön" data-a="split">${ic('maximize-2')}</button>
+  <div class="status"><div class="row line"><div class="swap"><span data-only="park charge"><span data-v="range"></span> km</span><span data-only="drive"><span data-v="speed"></span> km/sa</span></div><span class="soft" data-v="soc"></span></div><div class="bar"><i data-soc></i></div></div>
+  <div id="sidebody" style="--n:2">
+    <div data-side="media"><div class="row mini"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}</button>${play}${skip(1)}</div></div>
+    <div data-side="climate"><div class="row mini">${heat}${key('ac', '', 'A/C')}${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}</div></div>
+    <div data-side="vehicle">${seg('mode', ['Kar', 'Eko', 'Normal', 'Spor'])}</div>
   </div>
-  <div style="left:36px;top:624px;right:36px;--n:3"><div class="seg tabs" data-seg="side"><i style="width:calc((100% - 8px)/3)"></i>${[['media', 'music', 'Müzik'], ['climate', 'fan', 'Klima'], ['vehicle', 'car', 'Araç']].map(([v, i, t]) => `<button aria-label="${t}" data-a="side:${v}">${ic(i)}</button>`).join('')}</div></div>
+  <div class="side-tabs" style="--n:3"><div class="seg tabs" data-seg="side"><i></i>${[['media', 'music', 'Müzik'], ['climate', 'fan', 'Klima'], ['vehicle', 'car', 'Araç']].map(([v, i, t]) => `<button aria-label="${t}" data-a="side:${v}">${ic(i)}</button>`).join('')}</div></div>
 </section>`;
 
 // ── The music player: the whole screen, or the panel beside Android Auto ─────
@@ -101,7 +108,7 @@ $('#music').innerHTML = `<canvas id="aura"></canvas>
   <div class="m-info">${song}</div>
   <div class="m-time"><label class="seek"><div class="bar"><i data-time></i></div><input id="seek" type="range" min="0" max="1000" aria-label="Parçadaki yer"></label><div class="row soft"><span data-v="pos"></span><span data-v="len"></span></div></div>
   <div class="m-ctl row">${skip(-1)}${play}${skip(1)}</div>
-  <div class="m-src seg" data-seg="src"><i style="width:calc((100% - 12px)/4)"></i>${Object.entries(SOURCES).map(([k, s]) => `<button data-a="src:${k}" aria-label="${s.name}">${ic(s.icon, 32)}<span>${s.name}</span></button>`).join('')}</div>
+  <div class="m-src seg" data-seg="src"><i></i>${Object.entries(SOURCES).map(([k, s]) => `<button data-a="src:${k}" aria-label="${s.name}">${ic(s.icon, 32)}<span>${s.name}</span></button>`).join('')}</div>
   <div class="m-list"></div>`;
 
 // ── Android Auto, a stand-in at its real size ────────────────────────────────
@@ -155,29 +162,46 @@ const mood = () => {
 };
 /** Moved with `translate`, which the stretch does not multiply; the target is kept apart, because the browser rounds what it is given. */
 function thumb(e, to, stretch) { if (e.dataset.to === to) return; const first = !e.dataset.to; e.dataset.to = to; e.style.translate = to; if (!first) anim(e, [{ scale: '1 1' }, { scale: stretch, offset: 0.35 }, { scale: '1 1' }], 520, 'ease-in-out'); }
+function showConnection() {
+  screen.toggleAttribute('data-offline', !S.connected);
+  $('[data-connection]').textContent = S.connected ? 'Telefon bağlı' : 'Telefon bağlı değil';
+  for (const b of $$('[data-a="split"],[data-a="src:bt"],[data-a="src:aa"]')) b.disabled = !S.connected;
+}
 function paint() {
   const shown = S.split ? 'split' : S.music ? 'music' : S.apps ? 'apps' : S.page;
-  screen.dataset.page = S.page; screen.toggleAttribute('data-split', S.split); screen.toggleAttribute('data-apps', S.apps); screen.toggleAttribute('data-music', S.music); screen.toggleAttribute('data-drive', driving()); $('#music').inert = !S.music; $('#side').inert = !S.split || S.music; screen.toggleAttribute('data-fast', S.fast && S.car === 'drive'); screen.toggleAttribute('data-manual', !S.oto); screen.toggleAttribute('data-play', S.play); screen.toggleAttribute('data-charge', S.car === 'charge' && S.soc < S.limit);
+  screen.dataset.page = S.page; screen.toggleAttribute('data-split', S.split); screen.toggleAttribute('data-apps', S.apps); screen.toggleAttribute('data-music', S.music); screen.toggleAttribute('data-drive', driving()); $('#music').inert = !S.music || (S.split && !panel); $('#side').inert = !S.split || !panel || S.music; screen.toggleAttribute('data-fast', S.fast && S.car === 'drive'); screen.toggleAttribute('data-manual', !S.oto); screen.toggleAttribute('data-play', S.play); screen.toggleAttribute('data-charge', S.car === 'charge' && S.soc < S.limit);
+  grip.inert = !S.split;
   $('#apps').inert = !S.apps; $('.manual').inert = S.oto; if (document.activeElement !== $('#seek')) $('#seek').value = song_ * 1000;
   for (const e of $$('[data-v]')) roll(e, String(V[e.dataset.v]()));
   for (const e of $$('[data-t]')) e.setAttribute('aria-pressed', !!S[e.dataset.t]);
-  for (const e of $$('[data-level]')) [...e.children].forEach((d, i) => d.classList.toggle('on', i < Number(S[e.dataset.level])));
+  for (const e of $$('[data-level]')) {
+    const level = Number(S[e.dataset.level]);
+    [...e.children].forEach((d, i) => d.classList.toggle('on', i < level));
+    e.parentElement.setAttribute('aria-description', e.children.length === 1 ? (level ? 'Açık' : 'Kapalı') : ['Kapalı', 'Düşük', 'Orta', 'Yüksek'][level]);
+  }
   for (const e of $$('[data-r]')) e.value = S[e.dataset.r];
   for (const e of $$('[data-fill]')) { const [a, b] = RANGE[e.dataset.fill]; e.style.transform = `scaleX(${(S[e.dataset.fill] - a) / (b - a)})`; }
   for (const e of $$('[data-soc]')) { e.style.transform = `scaleX(${S.soc / 100})`; e.classList.toggle('low', S.soc < 15); }
   for (const e of $$('[data-only]')) e.classList.toggle('now', e.dataset.only.includes(S.car));
-  for (const e of $$('[data-seg]')) $$('button', e).forEach((x, k) => { const on = x.dataset.a.split(':')[1] === S[e.dataset.seg]; x.setAttribute('aria-pressed', on); if (on) thumb($('i', e), `${k * 100}% 0`, '1.14 .9'); });
-  for (const e of $$('[data-side]')) e.classList.toggle('now', e.dataset.side === S.side);
+  for (const e of $$('[data-seg]')) $$('button', e).forEach((x, k) => { const on = x.dataset.a.split(':')[1] === S[e.dataset.seg]; x.setAttribute('aria-pressed', on); if (on) {
+    e.style.setProperty('--index', k);
+    e.style.setProperty('--column', k % 2);
+    e.style.setProperty('--row', Math.floor(k / 2));
+  } });
+  for (const e of $$('[data-side]')) {
+    e.inert = e.dataset.side !== S.side;
+    e.classList.toggle('now', !e.inert);
+  }
   for (const e of $$('.page')) { const now = e.dataset.page === shown; e.classList.toggle('now', now); e.inert = !now; }
   const lit = S.page === 'settings' ? 'apps' : S.apps ? 'apps' : S.page;
-  RAIL.forEach(([p], k) => { $(`#rail [data-p=${p}]`).setAttribute('aria-current', p === lit); if (p === lit) thumb($('#rail .thumb'), `0 ${k * (672 - 88) / (RAIL.length - 1)}px`, '.9 1.14'); });
+  RAIL.forEach(([p], k) => { $(`#rail [data-p=${p}]`).setAttribute('aria-current', p === lit); if (p === lit) thumb($('#rail .thumb'), `0 ${k * 116}px`, '.9 1.14'); });
 }
 let hush;
 const toast = (t) => { $('#toast').textContent = t; $('#toast').classList.add('on'); clearTimeout(hush); hush = setTimeout(() => $('#toast').classList.remove('on'), 1800); };
 
 // ── The scene: rendered clips, and a few values that move on the same curve ──
 const player = await createPlayer($('#live'), S.look, (p) => { $('#toast').textContent = `Klipler yükleniyor %${Math.round(p * 100)}`; $('#toast').classList.toggle('on', p < 1); }), A = await (await fetch('media/anchors.json')).json();
-const T = Object.fromEntries(Object.entries({ speed: 0, wide: 1920, beside: 0, road: 0, warm: 0, cable: 0, soup: 0 }).map(([k, v]) => [k, new Track(v)]));
+const T = Object.fromEntries(Object.entries({ speed: 0, wide: 1920, beside: 0, compact: 0, road: 0, warm: 0, cable: 0, soup: 0 }).map(([k, v]) => [k, new Track(v)]));
 const PANEL = 640, NARROW = 340;
 let panel = PANEL, drag = null, welcoming = false, fanSpeed = 0, fanAngle = 0, song_ = 0.36, goal = 72, stood = 0;
 const driving = () => S.moving && S.scene && !reduced && (S.split || S.page === 'home');
@@ -189,8 +213,9 @@ function go() {
 }
 /** Where the picture stands: the whole screen, or fitted into the panel beside Android Auto. */
 function place() {
-  const w = clamp(T.wide.v, NARROW, PANEL) / PANEL, b = T.beside.v, r = T.road.v, s = 0.66 * w * (1 - r) + 0.76 * w ** 0.6 * r;
-  return [(w * 320 - 960 * s) * b, (232 - (325 + 30 * r) * s) * b, 1 + (s - 1) * b];
+  const w = clamp(T.wide.v, NARROW, PANEL) / PANEL, b = T.beside.v, r = T.road.v;
+  const compact = T.compact.v, s = (0.60 * w * (1 - r) + 0.63 * w ** 0.6 * r) * (1 - 0.26 * compact);
+  return [(w * 320 - 960 * s) * b, (218 - 33 * compact - (325 + 22 * r) * s) * b, 1 + (s - 1) * b];
 }
 const sweep = soup($('#soup')), aura = soup($('#aura')), air = [0, 1, 2, 3, 4].map(() => [0, 0, 0]);
 let settle;
@@ -213,13 +238,20 @@ const DO = {
   page(p, b) {
     if (p !== 'phone') S.music = false;
     if (b.dataset.p) anim($('.i', b), RAILMOVE[p], 620, 'cubic-bezier(.3,.7,.2,1)');
-    if (p === 'phone') return toast('Telefon ekranı bu önizlemede yok');
+    if (p === 'phone') return toast(S.connected ? 'Telefon ekranı bu önizlemede yok' : 'Telefon bağlı değil');
     if (p === 'apps') { S.apps = !S.apps; if (S.page === 'settings') { S.page = 'home'; S.apps = true; } } else { S.apps = false; S.page = p; }
     go();
   },
   split() {
+    if (!S.connected && !S.split) return;
     S.apps = S.music = false; S.split = !S.split;
-    if (S.split) { S.page = 'home'; T.soup.to(1, 0); panel = PANEL; T.wide.to(PANEL, reduced ? 0 : 1.15); reveal(1700); } else T.wide.to(1920, reduced ? 0 : 1);
+    if (S.split) {
+      S.page = 'home'; T.soup.to(1, 0); panel = PANEL; T.wide.to(PANEL, reduced ? 0 : 1.15); reveal(1700);
+    } else {
+      endDrag();
+      clearTimeout(settle);
+      T.wide.to(1920, reduced ? 0 : 1);
+    }
     go();
   },
   temp(d, b) { S.temp = clamp(S.temp + Number(d), 16, 28); bump($('.i', b), [{ scale: 1 }, { scale: 1.35 }, { scale: 1 }], 380); },
@@ -244,7 +276,7 @@ screen.addEventListener('click', (e) => {
   const a = e.target.closest('[data-a]'), t = e.target.closest('[data-t]');
   if (a) { const [name, arg] = a.dataset.a.split(':'); DO[name](arg, a); } else if (t) {
     const k = t.dataset.t; if (k === 'kam') return toast('360° kamera bu önizlemede açılmıyor');
-    S[k] = k === 'kd' || k === 'ks' ? (S[k] + 1) % 4 : !S[k];
+    S[k] = k === 'kd' || k === 'ks' ? (S[k] + 3) % 4 : !S[k];
     anim($('.i,.s', t), TAP[k] || [{ scale: 1 }, { scale: 1.2 }, { scale: 1 }], 600);
     if (k === 'kilit') player.blink(S.kilit ? 'lock' : 'unlock'); if (k === 'scene') go();
   } else return;
@@ -261,14 +293,34 @@ grip.addEventListener('pointermove', (e) => {
   if (!drag) return; const d = px(e) - drag.from; if (Math.abs(d) > 6 && !drag.moved) { drag.moved = true; clearTimeout(settle); T.soup.to(1, 0.22); screen.toggleAttribute('data-drag', true); }
   const w = drag.at + d; drag.x = w < 0 ? 0 : w > PANEL ? PANEL + (w - PANEL) * 0.45 : w;
 });
+function endDrag() {
+  drag = null;
+  screen.removeAttribute('data-drag');
+}
 const drop = () => {
-  if (!drag) return; const { x, moved } = drag; drag = null; screen.toggleAttribute('data-drag', false);
+  if (!drag) return;
+  const { x, moved } = drag;
+  endDrag();
   if (!moved) { T.soup.to(1, 0.22); setPanel(panel ? 0 : PANEL, 0.8); return reveal(1500); }
   if (x > PANEL + 90) { DO.split(); return paint(); }
   setPanel(x < NARROW / 2 ? 0 : clamp(Math.round(x), NARROW, PANEL), 0.5); reveal(1300);
 };
 grip.addEventListener('pointerup', drop); grip.addEventListener('pointercancel', drop);
 grip.addEventListener('keydown', (e) => { const d = { ArrowLeft: -60, ArrowRight: 60 }[e.key]; if (!d) return; T.soup.to(1, 0.2); const w = panel + d; setPanel(d < 0 ? (w < NARROW ? 0 : w) : clamp(w, NARROW, PANEL), 0.4); reveal(1200); });
+
+function setConnection(connected) {
+  S.connected = connected;
+  if (!connected) {
+    if (S.split) DO.split();
+    // Losing a phone source should never start another source by itself.
+    if (S.src === 'bt' || S.src === 'aa') {
+      S.play = false;
+      DO.change(() => { S.src = 'radio'; S.song = 0; }, 1);
+    }
+  }
+  showConnection();
+  paint();
+}
 
 // ── Driving. Two scenes at their own fixed pace: the speed only chooses between them ─
 function pace() {
@@ -284,7 +336,7 @@ function setCar(v) { S.car = v; $(`[name=car][value=${v}]`).checked = true; if (
 
 // ── One loop draws everything ────────────────────────────────────────────────
 const fx = $('#fx'), g = fx.getContext('2d'), auto = $('#auto'), side = $('#side');
-let last = performance.now(), fxOn = false, shownWide = -1;
+let last = performance.now(), fxOn = false, shownWide = -1, shownBeside = -1, shownCompact = -1;
 /** The player fills what the launcher has: all of it beside the rail, or the panel. */
 function layout() { const m = $('#music').style; m.left = S.split ? '0' : '120px'; m.width = `${S.split ? clamp(T.wide.v, NARROW, PANEL) : 1800}px`; }
 function frame(now) {
@@ -293,10 +345,18 @@ function frame(now) {
   for (const k in T) T[k].step(dt);
   if (drag?.moved) { T.wide.v = T.wide.to_ = drag.x; T.wide.k = null; }
   S.speed = T.speed.v; if (S.car === 'drive') pace();
+  // Two rows need extra room below the car on a narrow panel.
+  const compact = S.split && ((S.side === 'climate' && T.wide.v < 600) || (S.side === 'vehicle' && T.wide.v < 480)) ? 1 : 0;
+  if (T.compact.to_ !== compact) T.compact.to(compact, reduced ? 0 : 0.4);
   player.draw(dt, place());
   const wide = T.wide.v;
+  // Follow the moving edge on both opening and closing.
+  if (T.beside.v !== shownBeside) screen.style.setProperty('--beside', shownBeside = T.beside.v);
+  if (T.compact.v !== shownCompact) screen.style.setProperty('--lift', `${(shownCompact = T.compact.v) * 114}px`);
   if (wide !== shownWide) {
-    shownWide = wide; auto.style.transform = grip.style.transform = `translate3d(${wide}px,0,0)`; auto.style.width = `${Math.max(1280, 1920 - wide)}px`; auto.style.visibility = grip.style.visibility = wide > 1915 ? 'hidden' : 'visible';
+    shownWide = wide;
+    screen.style.setProperty('--panel', `${wide}px`);
+    auto.style.transform = grip.style.transform = `translate3d(${wide}px,0,0)`; auto.style.width = `${Math.max(1280, 1920 - wide)}px`; auto.style.visibility = grip.style.visibility = wide > 1915 ? 'hidden' : 'visible';
     auto.style.borderRadius = `${Math.min(32, wide / 4)}px 0 0 ${Math.min(32, wide / 4)}px`;
     side.style.width = `${clamp(wide, NARROW, PANEL)}px`; $('#music').style.opacity = side.style.opacity = clamp((wide - 170) / 150, 0, 1); if (S.split && S.music) layout();
   }
@@ -339,7 +399,7 @@ function overlay(now) {
 
 async function welcome() {
   if (welcoming) return; welcoming = true;
-  S.apps = S.split = S.music = false; S.page = 'home'; if (S.car === 'drive') setCar('park');
+  endDrag(); S.apps = S.split = S.music = false; S.page = 'home'; if (S.car === 'drive') setCar('park');
   screen.classList.add('welcome'); T.wide.to(1920, 0); T.beside.to(0, 0); T.road.to(0, 0); paint();
   try { await player.welcome(() => screen.classList.remove('welcome'), WELCOME_UI); } finally { screen.classList.remove('welcome'); welcoming = false; go(); paint(); }
 }
@@ -370,6 +430,7 @@ addEventListener('resize', fit);
 $('#speed').addEventListener('input', (e) => { const v = Number(e.target.value); if (S.car !== 'drive') setCar('drive'); setGoal(v); });
 $('#shell').addEventListener('change', (e) => {
   const { name, value } = e.target;
+  if (name === 'phone') return setConnection(value === 'on');
   if (name === 'zoom') return fit();
   if (name === 'rate') { rate = Number(value); player.speed(rate); for (const a of document.getAnimations()) a.playbackRate = rate; return; }
   if (name === 'car') { clearTimeout(DO.back); return setCar(value); }
@@ -384,8 +445,7 @@ setInterval(() => {
 setInterval(paint, 500);
 
 player.first();
-for (const e of $$('[data-tag]')) { const [x] = A.vehicle[e.dataset.tag]; e.style.left = `${x - 120 - 90}px`; e.style.width = '180px'; e.style.top = '560px'; }
-mood(); fit(); paint(); setGoal(0); $('#speedv').textContent = 0;
+showConnection(); mood(); fit(); paint(); setGoal(0); $('#speedv').textContent = 0;
 requestAnimationFrame(frame);
 window.ready = true;
 if (!reduced && !new URLSearchParams(location.search).has('still')) welcome();
