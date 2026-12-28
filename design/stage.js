@@ -10,13 +10,15 @@ export const POSES = {
   home: { az: 42, el: 7, d: 9.3, x: 960, y: 325, ty: 0.62, fov: 22 },
   climate: { az: 14, el: 24, d: 10.2, x: 540, y: 372, ty: 0.7, fov: 22 },
   energy: { az: 126, el: 11, d: 9.8, x: 680, y: 370, ty: 0.65, fov: 22 },
-  vehicle: { az: 90, el: 4, d: 10.2, x: 725, y: 355, ty: 0.62, fov: 22 },
+  vehicle: { az: 180, el: 82, d: 13.9, x: 705, y: 325, ty: 0.62, fov: 22 },
   settings: { az: 58, el: 9, d: 11, x: 560, y: 360, ty: 0.62, fov: 22 },
   drive: DRIVE_POSE,
   fast: DRIVE_POSE,
 };
 const WHEELS = [[-1, 0.351, -1.271], [1, 0.351, -1.271], [-1, 0.373, 1.459], [1, 0.373, 1.459]];
-export const ANCHORS = { fl: [-0.95, 0.35, -1.27], rl: [-0.95, 0.37, 1.46], port: [-0.9, 0.94, 1.72], glass: [0, 1.2, -0.55], tyreL: [-0.8, 0, 2.1], tyreR: [0.8, 0, 2.1] };
+export const ANCHORS = {
+  fl: WHEELS[0], fr: WHEELS[1], rl: WHEELS[2], rr: WHEELS[3],
+  port: [-0.9, 0.94, 1.72], glass: [0, 1.2, -0.55], tyreL: [-0.8, 0, 2.1], tyreR: [0.8, 0, 2.1] };
 
 /**
  * New normals: faces that meet at less than the crease angle share one (weighted by their area), sharper edges stay
@@ -175,16 +177,18 @@ function upholstery() {
   return m;
 }
 
-/** A dark plate with ESADEV in grey, slanted, between two sets of racing stripes. */
+/** A dark plate with grey lettering, slanted, between two sets of racing stripes. */
 async function plate() {
-  await document.fonts.load("italic 700 150px 'Chakra Petch'", 'ESADEV');
+  const text = 'MASHALLAH', font = "italic 700 152px 'Chakra Petch'";
+  await document.fonts.load(font, text);
   const c = Object.assign(document.createElement('canvas'), { width: 1040, height: 224 }), x = c.getContext('2d');
   const g = x.createLinearGradient(0, 0, 0, 224); g.addColorStop(0, '#202427'); g.addColorStop(1, '#141719'); x.fillStyle = g; x.fillRect(0, 0, 1040, 224);
   x.strokeStyle = '#3b4146'; x.lineWidth = 6; x.beginPath(); x.roundRect(9, 9, 1022, 206, 22); x.stroke();
   const stripe = (at, w, color) => { x.fillStyle = color; x.beginPath(); x.moveTo(at + 44, 40); x.lineTo(at + 44 + w, 40); x.lineTo(at + w, 184); x.lineTo(at, 184); x.fill(); };
   stripe(44, 26, '#7c2420'); stripe(88, 14, '#4a5157'); stripe(118, 7, '#4a5157');
   stripe(926, 26, '#7c2420'); stripe(898, 14, '#4a5157'); stripe(880, 7, '#4a5157');
-  x.font = "italic 700 168px 'Chakra Petch'"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.letterSpacing = '10px'; x.fillStyle = '#8e969b'; x.fillText('ESADEV', 524, 120);
+  x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.letterSpacing = '6px';
+  x.fillStyle = '#a7afb4'; x.fillText(text, 520, 120, 690);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 16;
   return new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.112), new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0.2 }));
 }
@@ -352,7 +356,8 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   `);
   // A set of softly lit, open frames unfolds from behind the car at high speed.
   const corners = moving(new THREE.PlaneGeometry(1, 1), 6, (i, c) => [i / 6, i % 3, 0, 0][c], `
-    float z=mod(seed.x*96.+move*96./144.,96.)-77.;
+    // Six frames every 96 m. Three complete passes per fast loop (288 m).
+    float z=mod(seed.x*96.+move,96.)-77.;
     q=vec3(position.x*4.65,1.25+position.y*3.2+.142*min(0.,z),z);
   `, `
     vec2 xy=abs(l.xy)*vec2(4.65,3.2);

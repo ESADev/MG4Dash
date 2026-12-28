@@ -18,10 +18,11 @@
 .i{width:36px;height:36px;display:block;flex:none;background:currentColor;mask:var(--i) center/contain no-repeat;-webkit-mask:var(--i) center/contain no-repeat}
 
 /* Keep the picture clear between the controls. Fade the side-panel shade with the camera. */
-#shade{position:absolute;inset:0;pointer-events:none;--left:620px;--right:580px;--bottom:220px;--alpha:.48}
+@property --alpha{syntax:'<number>';inherits:true;initial-value:.48}
+#shade{position:absolute;inset:0;pointer-events:none;transition:--alpha .85s var(--move);--left:620px;--right:580px;--bottom:220px;--alpha:.48}
 [data-page=climate] #shade{--left:220px;--right:1100px;--bottom:0px;--alpha:.66}
 [data-page=energy] #shade{--left:248px;--right:854px;--bottom:0px;--alpha:.58}
-[data-page=vehicle] #shade{--left:250px;--right:800px;--bottom:200px;--alpha:.68}
+[data-page=vehicle] #shade{--left:570px;--right:1070px;--bottom:116px;--alpha:.68}
 [data-page=settings] #shade{--left:210px;--right:966px;--bottom:0px;--alpha:.64}
 [data-drive] #shade{--alpha:.8}
 #shade i{position:absolute;background:var(--shade)}
@@ -82,7 +83,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 .bar{height:10px;border-radius:5px;background:var(--fill2);overflow:hidden}
 .bar>i{display:block;height:100%;background:var(--good);border-radius:5px;transform-origin:0 0;transition:transform .9s var(--out)}
 .seg{--count:4;display:grid;grid-template-columns:repeat(var(--count),1fr);gap:8px;padding:4px;background:var(--fill);border-radius:26px;position:relative}
-.seg button{height:100px;z-index:1;transition:color .3s;display:grid;place-items:center}
+.seg button{height:100px;z-index:1;transition:color .3s,opacity .4s;display:grid;place-items:center}
 #screen .seg button[aria-pressed=true]{color:var(--on-ink)}
 .seg>i{position:absolute;top:0;left:0;width:calc(100% / var(--count));height:108px;transform:translateX(calc(var(--index)*100%));transition:transform .5s var(--out)}
 .seg>i:before{content:"";position:absolute;inset:4px;border-radius:22px;background:var(--on)}
@@ -106,23 +107,38 @@ h2{margin:0;font-size:34px;font-weight:600}
 .bar>i[data-time]{background:var(--ink);transition:none}
 .bar>i.low{background:var(--bad)}[data-charge] .bar>i[data-soc]{background:linear-gradient(90deg,var(--good) 40%,color-mix(in oklab,var(--good) 45%,white) 50%,var(--good) 60%) 0/300% 100%;animation:charge 2.6s linear infinite}
 @keyframes charge{from{background-position:100% 0}to{background-position:0 0}}
-#screen .auto>.i:last-child{transition:translate .4s var(--out)}.auto:active>.i:last-child{translate:7px -7px}
-.auto{width:100%;height:112px;border-radius:28px;background:var(--on)!important;color:var(--on-ink)!important;display:flex;align-items:center;gap:20px;padding:0 28px!important;text-align:left;transition:transform .25s var(--out)}
-.auto b{font-size:30px;font-weight:600;display:block}.auto span:last-child{margin-left:auto}
-#screen button:disabled{cursor:default;opacity:.5}
-.phone-status .i:last-child,[data-offline] .phone-status .i:not(:last-child),[data-offline] .auto>.i:last-child{display:none}
-[data-offline] .phone-status .i:last-child{display:block}
-#screen .auto:disabled{background:var(--fill)!important;color:var(--soft)!important;opacity:1}
+/* Reveal the connected face from the navigation icon. Keep both text/background
+   pairs together so their contrast never inverts halfway through a reconnect. */
+.auto{width:100%;height:112px;border-radius:28px;text-align:left}
+.aa-face{position:absolute;inset:0;border-radius:inherit;display:flex;align-items:center;gap:20px;padding:0 28px;background:var(--fill);color:var(--soft)}
+.aa-face:last-child{background:var(--on);color:var(--on-ink);clip-path:circle(400px at 50px 50%);transition:clip-path .62s var(--move)}
+[data-offline] .aa-face:last-child{clip-path:circle(0 at 50px 50%)}
+.aa-face>.i:last-child{margin-left:auto;transition:translate .4s var(--out)}
+.auto:enabled:active .aa-face>.i:last-child{translate:7px -7px}
+.auto b{font-size:30px;font-weight:600;display:block}
 .auto small{font-size:22px;opacity:.78}
+#screen button:disabled{cursor:default;opacity:.5}
+#screen .auto:disabled{opacity:1}
+.phone-status .i{transition:opacity .32s,translate .48s var(--out)}
+.phone-status .i:last-child{position:absolute;right:0;opacity:0;translate:0 8px}
+[data-offline] .phone-status .i:not(:last-child){opacity:0;translate:0 -8px}
+[data-offline] .phone-status .i:last-child{opacity:1;translate:0 0}
 .temp{font-size:56px;font-weight:500;width:140px;text-align:center}
 
 /* Individual tyre readings and auxiliary battery */
 .group-title{margin-bottom:10px}
-.readings{display:grid;grid-template-columns:repeat(5,1fr);text-align:center}
-.readings>div+div{border-left:1px solid var(--line)}
-.readings .soft{display:flex;justify-content:center;align-items:center;gap:10px}
-.readings b{font-size:38px;font-weight:600;display:block;margin-top:8px}
-.readings small{font-size:24px;font-weight:500}
+.page>.pressures{left:-120px;top:0;pointer-events:none;transform:none;opacity:0;transition:opacity .2s}
+[data-wheels] .page.now>.pressures{opacity:1;transition:opacity .36s}
+.pressure{position:absolute;display:flex;align-items:center;gap:20px;white-space:nowrap;font-size:46px;font-weight:600}
+.pressure.left{translate:-100% -50%}
+.pressure.right{translate:0 -50%;flex-direction:row-reverse}
+.pressure small{font-size:24px;font-weight:500}
+.pressure i{position:relative;width:104px;height:2px;background:var(--soft)}
+.pressure i:after{content:"";position:absolute;right:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 5px var(--line)}
+.pressure.right i:after{left:-5px}
+.aux{justify-content:center;gap:22px}
+.aux .soft{gap:10px}
+.aux b{font-weight:600;font-size:34px}
 
 /* History */
 .chart{display:flex;align-items:flex-end;gap:7px;height:132px;border-bottom:2px solid var(--line)}
@@ -224,6 +240,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 #apps .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:28px 20px;margin-top:36px}
 #apps .grid button{height:220px;display:grid;justify-items:center;align-content:center;gap:18px;border-radius:28px;opacity:0;transform:translateY(34px) scale(.9);transition:opacity .16s calc(var(--m)*7ms),transform .3s cubic-bezier(.5,0,.9,.4) calc(var(--m)*7ms)}
 [data-apps] #apps .grid button{opacity:1;transform:none;transition:opacity .4s calc(.12s + var(--n)*24ms),transform .75s var(--out) calc(.12s + var(--n)*24ms)}
+[data-apps] #apps .grid button:disabled{opacity:.5}
 #apps .grid button>span:first-child{width:104px;height:104px;border-radius:30px;background:var(--fill);display:grid;place-items:center;transition:scale .35s var(--out)}
 #apps .grid .i{width:46px;height:46px}
 #apps .grid button:active>span:first-child{scale:.88}

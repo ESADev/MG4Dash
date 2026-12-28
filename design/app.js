@@ -18,7 +18,7 @@ const key = (id, icon, text, more = '') => `<button class="key" data-t="${id}" $
 const warmKey = (id, icon, text, name, levels) => `<button class="key warm" data-t="${id}" aria-label="${name}">${icon}${text}${levels ? `<span class="dots" data-level="${id}">${'<i></i>'.repeat(levels)}</span>` : ''}</button>`;
 const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:${y}px;${w ? `width:${w}px;` : ''}--n:${n};${more}">${html}</div>`;
 const S = { page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 21.5, fan: 3, play: true, limit: 80, mode: 'Normal', regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
-  fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
+  moving: false, fast: false, fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
   ac: true, oto: true, ic: false, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, yuz: true, ayak: false, cam: false };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let rate = 1;
@@ -42,9 +42,16 @@ const heat = `<div class="row heat"><button class="round" aria-label="Isıyı az
 const seg = (id, list) => `<div class="seg" data-seg="${id}"><i></i>${list.map((t) => `<button data-a="${id}:${t}">${t}</button>`).join('')}</div>`;
 const slide = (id, icon, text, min, max, step) => `<label class="slide"><i data-fill="${id}"></i><span>${ic(icon, 0, id === 'fan' ? 'fan' : '')}${text}<b data-v="${id}"></b></span><input type="range" aria-label="${text}" data-r="${id}" min="${min}" max="${max}" step="${step}"></label>`;
 const tyres = [
-  ['Ön sol', 2.5], ['Ön sağ', 2.4], ['Arka sol', 2.6], ['Arka sağ', 2.5],
+  ['fl', 'Ön sol', 252], ['fr', 'Ön sağ', 250],
+  ['rl', 'Arka sol', 256], ['rr', 'Arka sağ', 254],
 ];
 const auxVoltage = 13.8;
+// Both faces stay in place during the wipe. Only the button carries the accessible name.
+const connectionText = (connected) => connected ? 'Telefon bağlı' : 'Telefon bağlı değil';
+const autoFace = (connected) => `<span class="aa-face" aria-hidden="true">
+  ${ic('navigation', 44)}<span><b>Android Auto</b><small>${connectionText(connected)}</small></span>
+  ${connected ? ic('arrow-up-right') : ''}
+</span>`;
 const bars = [14, 15, 13, 12, 16, 19, 22, 18, 15, 13, 12, 11, 13, 14, 16, 15, 17, 21, 24, 19, 15, 13, 12, 14, 13];
 
 $('#ui').innerHTML = `
@@ -54,7 +61,7 @@ $('#ui').innerHTML = `
   ${at(1500, 48, 372, 0, `<div class="row soft phone-status" style="justify-content:flex-end;gap:22px">${ic('bluetooth', 28)}${ic('signal', 28)}${ic('bluetooth-off', 28)}</div>`)}
   ${at(168, 236, 330, 1, `<div class="swap"><div data-only="park charge"><div class="big"><span data-v="range"></span><small>km</small></div></div><div data-only="drive"><div class="big speed"><span data-v="speed"></span><small>km/sa</small></div></div></div>
      <div class="row" style="margin:26px 0 14px;justify-content:space-between"><span data-v="soc"></span><div class="swap end"><span class="soft" data-only="park charge" data-v="avg"></span><span class="soft" data-only="drive" data-v="range2"></span></div></div><div class="bar"><i data-soc></i></div>`)}
-  ${at(1440, 100, 432, 2, `<button class="auto" data-a="split">${ic('navigation', 44)}<span><b>Android Auto</b><small data-connection>Telefon bağlı</small></span>${ic('arrow-up-right')}</button>`)}
+  ${at(1440, 100, 432, 2, `<button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button>`)}
   ${at(1440, 236, 432, 3, `<div class="player"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}<span class="from" data-from></span></button><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
   ${at(168, 584, 1000, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 7, 1)}</div></div>`)}
   ${at(1440, 584, 432, 5, `<div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
@@ -75,10 +82,8 @@ $('#ui').innerHTML = `
 </section>
 <section class="page" data-page="vehicle" style="--from:60px">
   ${at(168, 48, 500, 0, '<h2>Araç</h2>')}
-  ${at(212, 558, 1026, 1, `<div class="readings">
-    ${tyres.map(([label, pressure]) => `<div><span class="soft">${label}</span><b>${tr(pressure)} <small>bar</small></b></div>`).join('')}
-    <div><span class="soft">${ic('battery-charging', 28)} Akü</span><b>${tr(auxVoltage)} <small>V</small></b></div>
-  </div>`)}
+  <div class="pressures" style="--n:1"></div>
+  ${at(168, 636, 1074, 2, `<div class="row aux"><span class="row soft">${ic('battery-charging', 32)}Akü</span><b>${tr(auxVoltage)} V</b></div>`)}
   ${at(1300, 30, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', ['Kar', 'Eko', 'Normal', 'Spor'])}`)}
   ${at(1300, 198, 572, 2, `<div class="group-title">Geri kazanım</div>${seg('regen', ['Düşük', 'Orta', 'Yüksek', 'Oto'])}`)}
   ${at(1300, 358, 572, 3, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">${key('tek', '', 'Tek pedal')}${key('serit', 'route', 'Şerit takip')}${key('carp', 'shield', 'Çarpışma')}${key('hiz', 'gauge', 'Hız uyarısı')}${key('kilit', LOCK, '<span data-v="kilit"></span>')}${key('kam', 'camera', '360° kamera')}</div>`)}
@@ -162,9 +167,14 @@ const mood = () => {
 };
 /** Moved with `translate`, which the stretch does not multiply; the target is kept apart, because the browser rounds what it is given. */
 function thumb(e, to, stretch) { if (e.dataset.to === to) return; const first = !e.dataset.to; e.dataset.to = to; e.style.translate = to; if (!first) anim(e, [{ scale: '1 1' }, { scale: stretch, offset: 0.35 }, { scale: '1 1' }], 520, 'ease-in-out'); }
+// A disconnect can dismiss the map. Disable actions immediately, but wait
+// for the moving edge to clear the home button before revealing its new face.
+function connectionFace() {
+  screen.toggleAttribute('data-offline', !S.connected && T.wide.v >= 1872);
+}
 function showConnection() {
-  screen.toggleAttribute('data-offline', !S.connected);
-  $('[data-connection]').textContent = S.connected ? 'Telefon bağlı' : 'Telefon bağlı değil';
+  connectionFace();
+  $('.auto').setAttribute('aria-label', `Android Auto, ${connectionText(S.connected)}`);
   for (const b of $$('[data-a="split"],[data-a="src:bt"],[data-a="src:aa"]')) b.disabled = !S.connected;
 }
 function paint() {
@@ -201,6 +211,13 @@ const toast = (t) => { $('#toast').textContent = t; $('#toast').classList.add('o
 
 // ── The scene: rendered clips, and a few values that move on the same curve ──
 const player = await createPlayer($('#live'), S.look, (p) => { $('#toast').textContent = `Klipler yükleniyor %${Math.round(p * 100)}`; $('#toast').classList.toggle('on', p < 1); }), A = await (await fetch('media/anchors.json')).json();
+// Each leader terminates at the projected wheel centre, with the nose pointing up.
+$('.pressures').innerHTML = tyres.map(([id, label, kPa]) => {
+  const [x, y] = A.vehicle[id];
+  return `<div class="pressure ${id.endsWith('l') ? 'left' : 'right'}" style="left:${x}px;top:${y}px" role="img" aria-label="${label} lastik, ${kPa} kPa">
+    <span>${kPa} <small class="soft">kPa</small></span><i></i>
+  </div>`;
+}).join('');
 const T = Object.fromEntries(Object.entries({ speed: 0, wide: 1920, beside: 0, compact: 0, road: 0, warm: 0, cable: 0, soup: 0 }).map(([k, v]) => [k, new Track(v)]));
 const PANEL = 640, NARROW = 340;
 let panel = PANEL, drag = null, welcoming = false, fanSpeed = 0, fanAngle = 0, song_ = 0.36, goal = 72, stood = 0;
@@ -324,15 +341,15 @@ function setConnection(connected) {
 
 // ── Driving. Two scenes at their own fixed pace: the speed only chooses between them ─
 function pace() {
-  const now = performance.now(), v = S.speed, fast = v > S.fastAt || (!!S.fast && v > S.fastAt - 5);
+  const now = performance.now(), v = S.speed, fast = v > S.fastAt || (S.fast && v > S.fastAt - 5);
   if (v > 3) stood = now;
   // A stop at the lights does not send the camera round at once
-  const moving = v > 8 || (!!S.moving && S.car === 'drive' && now - stood < 4000 / rate);
-  if (fast === !!S.fast && moving === !!S.moving) return;
+  const moving = v > 8 || (S.moving && S.car === 'drive' && now - stood < 4000 / rate);
+  if (fast === S.fast && moving === S.moving) return;
   S.fast = fast; S.moving = moving; go(); paint();
 }
 function setGoal(v) { goal = v; T.speed.to(v, reduced ? 0 : 0.8 + Math.abs(v - T.speed.v) / 45); $('#speed').value = v; $('#speedv').textContent = v; }
-function setCar(v) { S.car = v; $(`[name=car][value=${v}]`).checked = true; if (v !== 'drive') { S.moving = false; } setGoal(v === 'drive' ? 72 : 0); go(); paint(); }
+function setCar(v) { S.car = v; $(`[name=car][value=${v}]`).checked = true; if (v !== 'drive') { S.moving = S.fast = false; } setGoal(v === 'drive' ? 72 : 0); go(); paint(); }
 
 // ── One loop draws everything ────────────────────────────────────────────────
 const fx = $('#fx'), g = fx.getContext('2d'), auto = $('#auto'), side = $('#side');
@@ -355,6 +372,7 @@ function frame(now) {
   if (T.compact.v !== shownCompact) screen.style.setProperty('--lift', `${(shownCompact = T.compact.v) * 114}px`);
   if (wide !== shownWide) {
     shownWide = wide;
+    connectionFace();
     screen.style.setProperty('--panel', `${wide}px`);
     auto.style.transform = grip.style.transform = `translate3d(${wide}px,0,0)`; auto.style.width = `${Math.max(1280, 1920 - wide)}px`; auto.style.visibility = grip.style.visibility = wide > 1915 ? 'hidden' : 'visible';
     auto.style.borderRadius = `${Math.min(32, wide / 4)}px 0 0 ${Math.min(32, wide / 4)}px`;
@@ -376,6 +394,8 @@ function frame(now) {
 /** Light over the car: the cable's current, the cabin's warmth. */
 function overlay(now) {
   const still = player.resting && !welcoming, on = player.state;
+  // The tyre markers belong to the final pose, including its lock/unlock clips.
+  screen.toggleAttribute('data-wheels', on === 'vehicle' && S.page === on && !S.split && !S.apps);
   const warm = on === 'climate' && S.page === on && !S.split && !S.apps && still ? 1 : 0; if (T.warm.to_ !== warm) T.warm.to(warm, warm ? 0.9 : 0.25);
   const cable = S.car === 'charge' && on === 'energy' && S.page === on && !S.split && still ? 1 : 0; if (T.cable.to_ !== cable) T.cable.to(cable, cable ? 1.1 : 0.45);
   if (T.warm.v < 0.002 && T.cable.v < 0.002) { if (fxOn) g.clearRect(0, 0, 1920, 720); fxOn = false; return; }
