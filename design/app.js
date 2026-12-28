@@ -18,7 +18,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const key = (id, icon, text, more = '') => `<button class="key" data-t="${id}" ${more}>${icon ? (icon[0] === '<' ? icon : ic(icon)) : ''}${text}</button>`;
 const warmKey = (id, icon, text, name, levels) => `<button class="key warm" data-t="${id}" aria-label="${name}">${icon}${text}${levels ? `<span class="dots" data-level="${id}">${'<i></i>'.repeat(levels)}</span>` : ''}</button>`;
 const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:${y}px;${w ? `width:${w}px;` : ''}--n:${n};${more}">${html}</div>`;
-const S = { page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
+const S = { page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', power: 'Normal', steer: 'Normal', pedal: 'Normal', sheet: false, regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
   current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: localStorage.getItem('flip') === 'left', sound: localStorage.getItem('sound') !== 'off',
   moving: false, fast: false, fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
   ac: true, oto: true, ic: false, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, yuz: true, ayak: false, cam: false };
@@ -44,8 +44,12 @@ const play = `<button class="round" aria-label="Oynat ya da duraklat" data-a="pl
 const skip = (d) => `<button class="round" aria-label="${d < 0 ? 'Önceki' : 'Sonraki'}" data-a="skip:${d}">${ic(d < 0 ? 'skip-back' : 'skip-forward')}</button>`;
 const song = '<div class="title"><b data-song="0"></b><span class="soft" data-song="1"></span></div>';
 const heat = `<div class="row heat"><button class="round" aria-label="Isıyı azalt" data-a="temp:-1">${ic('minus')}</button><span class="temp" data-v="temp"></span><button class="round" aria-label="Isıyı artır" data-a="temp:1">${ic('plus')}</button></div>`;
-const seg = (id, list) => `<div class="seg" data-seg="${id}"><i></i>${list.map((t) => `<button data-a="${id}:${t}">${t}</button>`).join('')}</div>`;
+const seg = (id, list) => `<div class="seg" data-seg="${id}"><i></i>${list.map((t) => `<button data-a="${id}:${t}">${t}${t === 'Özel' ? ic('sliders-horizontal', 24, 'more') : ''}</button>`).join('')}</div>`;
 const MODES = ['Kar', 'Eko', 'Normal', 'Spor', 'Özel'];
+// The Custom mode's own settings. The three exist in the car (MG4Control: CustomDriveScale); power starts at Eco, the others at Comfort.
+const CUSTOM = [['power', 'Güç', 'Eko'], ['steer', 'Direksiyon'], ['pedal', 'Fren pedalı']];
+const sheet = () => `<div class="sheet" role="group" aria-label="Özel mod ayarları" inert><div class="sheet-head"><b>Özel mod</b><button class="round" aria-label="Özel mod ayarlarını kapat" data-a="closeSheet">${ic('x')}</button></div>
+  ${CUSTOM.map(([id, t, low = 'Konfor']) => `<div class="sheet-row"><span>${t}</span>${seg(id, [low, 'Normal', 'Spor'])}</div>`).join('')}</div>`;
 const slide = (id, icon, text, min, max, step) => `<label class="slide slide-${id}"><em class="level"><i data-fill="${id}"></i></em>${id === 'fan' ? '<em class="flow"><u></u><u></u><u></u></em>' : ''}<span>${ic(icon, 0, id === 'fan' ? 'fan' : '')}${text}<b data-v="${id}"></b></span><input type="range" aria-label="${text}" data-r="${id}" min="${min}" max="${max}" step="${step}"></label>`;
 const tyres = [
   ['fl', 'Ön sol', 252], ['fr', 'Ön sağ', 250],
@@ -110,7 +114,7 @@ $('#ui').innerHTML = `
   ${at(168, 48, 500, 0, '<h2>Araç</h2>')}
   <div class="pressures" style="--n:1"></div>
   ${at(168, 636, 1074, 2, `<div class="row aux"><span class="row soft">${ic('battery-charging', 32)}Akü</span><b>${tr(auxVoltage)} V</b></div>`)}
-  ${at(1300, 36, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', MODES)}`)}
+  ${at(1300, 36, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', MODES)}${sheet()}`, 'z-index:2')}
   ${at(1300, 198, 572, 2, `<div class="group-title">Geri kazanım</div>${seg('regen', ['Düşük', 'Orta', 'Yüksek', 'Oto'])}`)}
   ${at(1300, 356, 572, 3, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">${key('tek', '', 'Tek pedal')}${key('serit', 'route', 'Şerit takip')}${key('carp', 'shield', 'Çarpışma')}${key('hiz', 'gauge', 'Hız uyarısı')}${key('kilit', LOCK, '<span data-v="kilit"></span>')}${key('kam', 'camera', '360° kamera')}</div>`)}
 </section>
@@ -130,6 +134,7 @@ $('#ui').innerHTML = `
     <div data-side="climate"><div class="mini">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}</div></div>
     <div data-side="vehicle">${seg('mode', MODES)}</div>
   </div>
+  <div class="side-sheet" style="--n:3">${sheet()}</div>
   <div class="side-tabs" style="--n:3"><div class="seg tabs" data-seg="side"><i></i>${[['media', 'music', 'Müzik'], ['climate', 'fan', 'Klima'], ['vehicle', 'car', 'Araç']].map(([v, i, t]) => `<button aria-label="${t}" data-a="side:${v}">${ic(i)}</button>`).join('')}</div></div>
 </section>`;
 
@@ -238,6 +243,8 @@ function paint() {
   paintEnergy(); screen.toggleAttribute('data-hist', S.hist); $('.history').inert = !S.hist;
   if (!welcoming) player.go(view(), charging() && !reduced);
   if (shown !== 'energy' && !$('#amp-options').inert) setAmpMenu(false);
+  if (S.sheet && shown !== 'vehicle' && !(S.split && panel && !S.music)) S.sheet = false;
+  for (const e of $$('.sheet')) e.inert = !S.sheet || (!!e.closest('#side') !== S.split);
   screen.toggleAttribute('data-stock', S.stock);
   $('#stock').inert = !S.stock;
   $('#ui').inert = S.stock;
@@ -367,7 +374,8 @@ const DO = {
     setTimeout(() => { mood(); paint(); for (const e of $$('.cover')) anim(e, [{ translate: `${x * 1.5}px 0`, scale: 0.86, opacity: 0 }, { translate: '0 0', opacity: 1 }], 560); for (const e of $$('.title:not(.m-list *)')) anim(e, [{ translate: `${x}px 0`, opacity: 0 }, { translate: '0 0', opacity: 1 }], 640); }, reduced ? 0 : 130 / rate);
   },
   none(t, b) { anim($('span', b), [0, -5, 5, -3, 0].map((x) => ({ translate: `${x}px 0` })), 360, 'ease-out'); toast(`${t} bu önizlemede açılmıyor`); },
-  mode(v) { S.mode = v; }, regen(v) { S.regen = v; }, side(v, b) { S.side = v; bump($('.i', b), [{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], 420); },
+  /** Choosing Custom opens its settings, choosing it again opens them again. */
+  mode(v) { S.mode = v; S.sheet = v === 'Özel'; }, closeSheet() { S.sheet = false; }, power(v) { S.power = v; }, steer(v) { S.steer = v; }, pedal(v) { S.pedal = v; }, regen(v) { S.regen = v; }, side(v, b) { S.side = v; bump($('.i', b), [{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], 420); },
   try() {
     S.page = 'home'; S.scene = true;
     const { car, paused, chargeLock } = S;
@@ -384,12 +392,16 @@ screen.addEventListener('pointerdown', (e) => { const b = e.target.closest('.key
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('.amp-picker') && !$('#amp-options').inert) setAmpMenu(false);
 });
+document.addEventListener('pointerdown', e => {
+  if (S.sheet && screen.contains(e.target) && !e.target.closest('.sheet,[data-seg=mode],#grip')) { S.sheet = false; paint(); }
+});
 document.addEventListener('focusin', e => {
   if (!e.target.closest('.amp-picker') && !$('#amp-options').inert) setAmpMenu(false);
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (S.stock) { DO.backHome(); paint(); }
+  else if (S.sheet) { S.sheet = false; paint(); }
   else if (!$('#amp-options').inert) { setAmpMenu(false); $('[data-a=amps]').focus(); }
 });
 // The sound comes with the finger, not with its release; a key press on the keyboard has no pointer

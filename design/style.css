@@ -220,6 +220,16 @@ h2{margin:0;font-size:34px;font-weight:600}
   .m-src>i{transform:translate(calc(var(--column)*100%),calc(var(--row)*100%))}
 }
 
+/* Settings of the Custom mode, over the controls below the mode */
+.sheet{position:absolute;z-index:3;left:0;right:0;padding:12px 16px 16px;border-radius:30px;background:var(--fill2);box-shadow:0 14px 40px #0005;transform-origin:88% 0;transition:opacity .3s,transform .5s var(--out)}
+.page .sheet{left:-8px;right:-8px;top:153px;height:503px;display:flex;flex-direction:column;justify-content:space-between}
+.sheet[inert]{opacity:0;pointer-events:none;transform:translateY(-12px) scale(.95);transition:opacity .18s,transform .25s}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;padding-left:12px}.sheet-head b{font-size:30px;font-weight:600}
+.sheet-row{display:grid;grid-template-columns:140px 1fr;align-items:center;gap:8px;padding-left:12px}.sheet .seg{--count:3}
+.seg .more{position:absolute;left:50%;top:66px;translate:-50% 0;opacity:.7}.seg button:has(.more){padding-bottom:18px!important}
+.side-sheet{left:var(--pad);right:var(--pad);bottom:16px;height:0;z-index:3}
+.side-sheet .sheet{bottom:0;display:grid;gap:12px;transform-origin:88% 60%}
+
 /* Beside Android Auto. A second row keeps all controls available on narrow panels. */
 #side{position:absolute;left:0;top:0;height:720px;container-type:inline-size;visibility:hidden;pointer-events:none;transition:visibility 0s .3s}
 #side>*{--pad:24px;position:absolute;opacity:0;transform:translate3d(-40px,0,0);transition:opacity .2s,transform .3s ease-in}
@@ -265,6 +275,10 @@ h2{margin:0;font-size:34px;font-weight:600}
 @container (width < 480px){
   #side>*{--pad:16px}
   #side .side-clock{font-size:36px;top:48px}
+  .side-sheet .sheet{padding:4px;gap:6px}
+  .side-sheet .sheet-row{grid-template-columns:1fr;gap:6px;padding:0}
+  .side-sheet .sheet-row>span{padding-left:14px}
+  .side-sheet .seg{gap:0;padding:4px 0}
   #side .tabs{gap:0}
   #side .line .swap{font-size:32px}
   #side .line>.soft{font-size:20px}
@@ -273,6 +287,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 @container (width >= 1004px){
   #side .status{top:392px}
   #side .side-tabs{display:none}
+  .side-sheet .sheet{left:auto;width:600px}
   #side #sidebody{bottom:20px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
   #sidebody>div{position:static;opacity:1;visibility:visible;transform:none}
 }
