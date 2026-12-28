@@ -1,7 +1,7 @@
 // The launcher's interface over the rendered car. Car values are samples.
 import { createPlayer } from './player.js';
 import { WELCOME_UI } from './clips.js';
-import { Track, soup, WAITING } from './motion.js';
+import { Track, soup, WAITING, WAITING_STOPS } from './motion.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const screen = $('#screen'), root = document.documentElement;
 const ic = (n, size, more = '') => `<span class="i ${more}" style="--i:url(node_modules/lucide-static/icons/${n}.svg)${size ? `;width:${size}px;height:${size}px` : ''}"></span>`;
@@ -41,6 +41,7 @@ const skip = (d) => `<button class="round" aria-label="${d < 0 ? 'Önceki' : 'So
 const song = '<div class="title"><b data-song="0"></b><span class="soft" data-song="1"></span></div>';
 const heat = `<div class="row heat"><button class="round" aria-label="Isıyı azalt" data-a="temp:-0.5">${ic('minus')}</button><span class="temp" data-v="temp"></span><button class="round" aria-label="Isıyı artır" data-a="temp:0.5">${ic('plus')}</button></div>`;
 const seg = (id, list) => `<div class="seg" data-seg="${id}"><i></i>${list.map((t) => `<button data-a="${id}:${t}">${t}</button>`).join('')}</div>`;
+const MODES = ['Kar', 'Eko', 'Normal', 'Spor', 'Özel'];
 const slide = (id, icon, text, min, max, step) => `<label class="slide"><i data-fill="${id}"></i><span>${ic(icon, 0, id === 'fan' ? 'fan' : '')}${text}<b data-v="${id}"></b></span><input type="range" aria-label="${text}" data-r="${id}" min="${min}" max="${max}" step="${step}"></label>`;
 const tyres = [
   ['fl', 'Ön sol', 252], ['fr', 'Ön sağ', 250],
@@ -104,7 +105,7 @@ $('#ui').innerHTML = `
   ${at(168, 48, 500, 0, '<h2>Araç</h2>')}
   <div class="pressures" style="--n:1"></div>
   ${at(168, 636, 1074, 2, `<div class="row aux"><span class="row soft">${ic('battery-charging', 32)}Akü</span><b>${tr(auxVoltage)} V</b></div>`)}
-  ${at(1300, 30, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', ['Kar', 'Eko', 'Normal', 'Spor'])}`)}
+  ${at(1300, 30, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', MODES)}`)}
   ${at(1300, 198, 572, 2, `<div class="group-title">Geri kazanım</div>${seg('regen', ['Düşük', 'Orta', 'Yüksek', 'Oto'])}`)}
   ${at(1300, 358, 572, 3, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">${key('tek', '', 'Tek pedal')}${key('serit', 'route', 'Şerit takip')}${key('carp', 'shield', 'Çarpışma')}${key('hiz', 'gauge', 'Hız uyarısı')}${key('kilit', LOCK, '<span data-v="kilit"></span>')}${key('kam', 'camera', '360° kamera')}</div>`)}
 </section>
@@ -121,7 +122,7 @@ $('#ui').innerHTML = `
   <div id="sidebody" style="--n:2">
     <div data-side="media"><div class="row mini"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}</button>${play}${skip(1)}</div></div>
     <div data-side="climate"><div class="row mini">${heat}${key('ac', '', 'A/C')}${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}</div></div>
-    <div data-side="vehicle">${seg('mode', ['Kar', 'Eko', 'Normal', 'Spor'])}</div>
+    <div data-side="vehicle">${seg('mode', MODES)}</div>
   </div>
   <div class="side-tabs" style="--n:3"><div class="seg tabs" data-seg="side"><i></i>${[['media', 'music', 'Müzik'], ['climate', 'fan', 'Klima'], ['vehicle', 'car', 'Araç']].map(([v, i, t]) => `<button aria-label="${t}" data-a="side:${v}">${ic(i)}</button>`).join('')}</div></div>
 </section>`;
@@ -289,7 +290,7 @@ function place() {
   const compact = T.compact.v, s = (0.60 * w * (1 - r) + 0.63 * w ** 0.6 * r) * (1 - 0.26 * compact);
   return [(w * 320 - 960 * s) * b, (218 - 33 * compact - (325 + 22 * r) * s) * b, 1 + (s - 1) * b];
 }
-const sweep = soup($('#soup')), aura = soup($('#aura')), air = [0, 1, 2, 3, 4].map(() => [0, 0, 0]);
+const sweep = soup($('#soup'), WAITING_STOPS), aura = soup($('#aura')), air = [0, 1, 2, 3, 4].map(() => [0, 0, 0]);
 let settle;
 /** The colours stay until Android Auto has drawn itself at the new size. */
 function reveal(ms) { clearTimeout(settle); settle = setTimeout(() => { if (!drag) T.soup.to(0, 0.7); }, ms / rate); }
@@ -458,7 +459,7 @@ function frame(now) {
   if (drag?.moved) { T.wide.v = T.wide.to_ = drag.x; T.wide.k = null; }
   S.speed = T.speed.v; if (S.car === 'drive') pace();
   // Two rows need extra room below the car on a narrow panel.
-  const compact = S.split && ((S.side === 'climate' && T.wide.v < 600) || (S.side === 'vehicle' && T.wide.v < 480)) ? 1 : 0;
+  const compact = S.split && (S.side === 'climate' || S.side === 'vehicle') && T.wide.v < 600 ? 1 : 0;
   if (T.compact.to_ !== compact) T.compact.to(compact, reduced ? 0 : 0.4);
   player.draw(dt, place());
   const wide = T.wide.v;

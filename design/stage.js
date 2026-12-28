@@ -347,14 +347,15 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
       if(phase>=0.){
         // Overlapping pools of light fall away without a visible boundary.
         float wave=pow(.5+.5*cos(6.283185*(p.z/5.-phase)),4.);
-        vec2 pool=p.xz*vec2(.80,.39);
+        // Daylight swallows the glow, so by day it reaches further and is denser.
+        vec2 pool=p.xz*mix(vec2(.60,.31),vec2(.80,.39),night);
         vec2 front=(p.xz+vec2(.28,1.2))*vec2(1.1,.90);
         vec2 rear=(p.xz-vec2(.18,1.32))*vec2(.98,.84);
         float field=exp(-dot(pool,pool)*1.28);
         float wash=exp(-dot(front,front))+exp(-dot(rear,rear));
         float power=field*(.88+.92*wave)+wash*(.46+.48*wave);
-        vec3 green=mix(vec3(.008,.66,.27),vec3(.005,.89,.39),night);
-        color=mix(color,green,1.-exp(-power*mix(1.45,.86,night)));
+        vec3 green=mix(vec3(.004,.80,.30),vec3(.005,.89,.39),night);
+        color=mix(color,green,1.-exp(-power*mix(2.7,.86,night)));
         color+=vec3(.04,.70,.30)*power*(.22+.21*wave);
       }
       gl_FragColor=vec4(color,opacity);
@@ -482,7 +483,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
         if (phase < 0) { led.removeFromParent(); continue; }
         if (!led.parent) scene.add(led);
         const wave = (.5 + .5 * Math.cos(2 * Math.PI * (led.position.z / 5 - phase))) ** 4;
-        led.intensity = lerp(2.4, 1.45, night) * (.42 + .58 * wave);
+        led.intensity = lerp(6, 1.45, night) * (.42 + .58 * wave);
       }
     }
     wind.visible = road > 0.45;
