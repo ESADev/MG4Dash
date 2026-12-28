@@ -1,11 +1,12 @@
 // Plays the rendered clips into one canvas: a frame, a frozen frame to fade from, and a place on the screen.
 // The car's app does the same with a video decoder and one textured rectangle.
-import { PARKED, route, turned } from './clips.js';
+import { PARKED, TWIN, beside, route, turned } from './clips.js';
 const VERT = 'attribute vec2 q; varying vec2 v; void main(){ v=q; gl_Position=vec4(q*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }';
-const FRAG = `precision highp float; varying vec2 v; uniform sampler2D now,was; uniform float fade; uniform vec3 place;
+const FRAG = `precision highp float; varying vec2 v; uniform sampler2D now,was; uniform float fade; uniform vec3 place,placeWas;
   // Beyond the picture's upper and lower edge its last row goes on, more and more blurred
   vec3 get(sampler2D t, vec2 u){ float o=max(-u.y,u.y-1.); if(o<=0.) return texture2D(t,u).rgb; vec3 c=vec3(0.); float y=clamp(u.y,.004,.996); for(int i=-5;i<=5;i++) c+=texture2D(t,vec2(clamp(u.x+float(i)*(.004+o*.09),0.,1.),y)).rgb; return c/11.; }
-  void main(){ vec2 u=(v*vec2(1920.,720.)-place.xy)/(place.z*vec2(1920.,720.)); gl_FragColor=vec4(fade>=1.?get(now,u):mix(get(was,u),get(now,u),fade),1.); }`;
+  vec2 at(vec3 p){ return (v*vec2(1920.,720.)-p.xy)/(p.z*vec2(1920.,720.)); }
+  void main(){ gl_FragColor=vec4(fade>=1.?get(now,at(place)):mix(get(was,at(placeWas)),get(now,at(place)),fade),1.); }`;
 
 export async function createPlayer(canvas, look, onProgress = () => {}) {
   const gl = canvas.getContext('webgl', { alpha: false, preserveDrawingBuffer: false }), program = gl.createProgram();
@@ -14,9 +15,9 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, 'q'); gl.linkProgram(program); gl.useProgram(program); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   // Until the first picture the canvas has the theme's own ground (in the dark theme the opening starts in black)
   gl.clearColor(...(look === 'day' ? [0.851, 0.875, 0.882] : [0, 0, 0]), 1); gl.clear(gl.COLOR_BUFFER_BIT);
-  const uni = (n) => gl.getUniformLocation(program, n), U = { now: uni('now'), was: uni('was'), fade: uni('fade'), place: uni('place') };
+  const uni = (n) => gl.getUniformLocation(program, n), U = { now: uni('now'), was: uni('was'), fade: uni('fade'), place: uni('place'), placeWas: uni('placeWas') };
   const texture = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-  let now = texture(), was = texture(), source = null, fresh = false, fade = 1, fadeTime = 0.2, rate = 1, place = [0, 0, 1], dirty = true;
+  let now = texture(), was = texture(), source = null, fresh = false, fade = 1, fadeTime = 0.2, rate = 1, place = [0, 0, 1], placeWas = place, small = false, smallWas = false, dirty = true;
 
   // Everything is loaded before the first picture: a tap must never wait for a file
   const files = new Map(), list = await (await fetch('media/list.json')).json(); let got = 0;
@@ -26,7 +27,8 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
   let front = video(), rear = video();
 
   /** Takes a new picture source; the one before stays as a frozen frame and fades out. */
-  function take(next, seconds) {
+  function take(next, seconds, isSmall = false) {
+    smallWas = small; small = isSmall;
     [now, was] = [was, now]; source = next; fresh = true; fadeTime = seconds; fade = seconds ? 0 : 1; dirty = true;
   }
   const once = (e, name) => new Promise((r) => e.addEventListener(name, r, { once: true }));
@@ -35,7 +37,7 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
     if (v.src !== url) { v.src = url; await once(v, 'loadeddata'); }
     v.loop = loop; v.playbackRate = rate;
     if (Math.abs(v.currentTime - from) > 0.001) { v.currentTime = from; await once(v, 'seeked'); }
-    await v.play(); rear = front; front = v; take(v, seconds); rear.pause();
+    await v.play(); rear = front; front = v; take(v, seconds, beside(name)); rear.pause();
     return v;
   }
   const still = (name, seconds) => { front.pause(); take(files.get(`${name}.still`), seconds); };
@@ -47,6 +49,8 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
     if (parked() && !lit) still(`${at}-${look}`, seconds);
     else await start(`${parked() ? 'lit-' : ''}${at}-${look}`, { loop: true, from, seconds });
   };
+  /** Until the picture of that moment is on the screen: the clock of a video runs ahead when its decoder starts late. */
+  const shown = (v, seconds) => new Promise((r) => { const see = (_, m) => { if (m?.mediaTime >= seconds) r(); else v.requestVideoFrameCallback(see); }; v.addEventListener('ended', r, { once: true }); see(); });
   /** A clip to its end, unless `stop` says to leave it. */
   const finish = (v, stop) => new Promise((r) => { const see = () => { if (v.ended || stop()) r(); else requestAnimationFrame(see); }; see(); });
   const settled = () => at === want && look === wantLook && (lit === wantLit || !parked());
@@ -59,6 +63,11 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
           // Another theme shows the same moment of the loop
           const loops = !parked() || (lit && wantLit), from = loops ? front.currentTime % front.duration : 0;
           look = wantLook; lit = wantLit; await rest(0.7, from); continue;
+        }
+        if (!parked() && beside(at) !== beside(want) && want !== 'home') {
+          // Android Auto opened or closed on the way: the loop of the other size goes on from the same moment
+          const from = front.currentTime % front.duration;
+          at = TWIN[at]; await start(`${at}-${look}`, { loop: true, from, seconds: 0.45 }); continue;
         }
         lit = wantLit;
         let to = route(at, want), from = 0, seconds = parked() ? (lit ? 0.25 : 0.1) : 0.3;
@@ -89,15 +98,16 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
       try { const v = await start(`welcome-${look}`, { seconds }); const ui = uiAt[look]; await shown(v, ui); onUi(); await finish(v, () => false); at = want = 'home'; await rest(0.15); } finally { busy = null; run(); }
     },
     first() { still(`home-${look}`, 0); },
-    /** Once per frame. place: left, top and scale of the picture on the screen. */
-    draw(dt, next) {
+    /** Once per frame. placeOf(small): left, top and scale of the picture on the screen; small for the driving views of the panel. */
+    draw(dt, placeOf) {
+      const next = [...placeOf(small), ...placeOf(smallWas)], old = [...place, ...placeWas];
       const live = source && source === front && !front.paused;
       if (fade < 1) { fade = Math.min(1, fade + dt / fadeTime); dirty = true; }
-      if (next.some((x, i) => Math.abs(x - place[i]) > 1e-4)) { place = next; dirty = true; }
+      if (next.some((x, i) => Math.abs(x - old[i]) > 1e-4)) { place = next.slice(0, 3); placeWas = next.slice(3); dirty = true; }
       if (!source || !(live || fresh || dirty)) return;
       if (live || fresh) { upload(now, source); fresh = false; }
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, was); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, now);
-      gl.uniform1i(U.now, 0); gl.uniform1i(U.was, 1); gl.uniform1f(U.fade, fade * fade * (3 - 2 * fade)); gl.uniform3f(U.place, ...place);
+      gl.uniform1i(U.now, 0); gl.uniform1i(U.was, 1); gl.uniform1f(U.fade, fade * fade * (3 - 2 * fade)); gl.uniform3f(U.place, ...place); gl.uniform3f(U.placeWas, ...placeWas);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); dirty = false;
     },
   };

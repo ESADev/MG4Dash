@@ -1,6 +1,7 @@
 // The car's studio: one car, two lights (day and night), one camera pose per screen.
 import * as THREE from 'three';
 import { wheel as luxuryWheel } from './wheel.js';
+import { BESIDE } from './clips.js';
 
 export const W = 1920, H = 720;
 /** az: 0 looks at the nose, 90 at the car's left side, 180 at the tail. h: metres from the top to the bottom of the screen at the car.
@@ -16,6 +17,7 @@ export const POSES = {
   settings: { az: 58, el: 9, h: 4.28, x: 560, y: 360, ty: 0.62, fov: 22 },
   drive: DRIVE_POSE,
   fast: DRIVE_POSE,
+  beside: { ...DRIVE_POSE, h: DRIVE_POSE.h * BESIDE.zoom, y: BESIDE.y },
 };
 const WHEELS = [[-1, 0.351, -1.271], [1, 0.351, -1.271], [-1, 0.373, 1.459], [1, 0.373, 1.459]];
 export const ANCHORS = {
@@ -122,14 +124,14 @@ async function parts() {
 }
 
 const LOOK = {
-  day: { zenith: 0xaebfca, horizon: 0xe6eaeb, floor: 0xccd2d4, key: 2.2, env: 0.8, shadow: 0.62, mirror: 0.8, lamp: 0 },
+  day: { zenith: 0x9dbbd4, horizon: 0xf7fafc, floor: 0xd3dce3, key: 2.6, env: 1.15, shadow: 0.8, mirror: 0.66, lamp: 0 },
   night: { zenith: 0x10151a, horizon: 0x3a434a, floor: 0x20262a, key: 1.1, env: 1.9, shadow: 0.85, mirror: 0.72, lamp: 1 },
 };
 
 /** Soft boxes reflected by the paint: a long roof light, two side strips and a low rim. */
 function studio(renderer, night) {
   const s = new THREE.Scene();
-  s.background = new THREE.Color(night ? 0x20262a : 0x8b9aa4);
+  s.background = new THREE.Color(night ? 0x20262a : 0x4d5d6b);
   const box = (w, h, x, y, z, power, tint = 0xffffff) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(tint).multiplyScalar(power), side: THREE.DoubleSide }));
     m.position.set(x, y, z); m.lookAt(0, 0.5, 0); s.add(m);
@@ -137,7 +139,7 @@ function studio(renderer, night) {
   if (night) {
     box(2.2, 14, 0, 9, 0, 9, 0xdcecff); box(14, 0.7, -10, 3.6, 0, 9, 0xcfe4ff); box(1, 6, 7, 4, 9, 4, 0xe6eefc); box(8, 0.5, 0, 2.4, -11, 6, 0xdcecff);
   } else {
-    box(9, 16, 0, 10, 0, 3.4); box(18, 3.5, -12, 5, 0, 3.2, 0xfff6e8); box(16, 4, 0, 4, -13, 2.4); box(12, 5, 12, 5, 4, 2, 0xdfefff);
+    box(5, 16, 0, 10, 0, 5); box(18, 1.8, -12, 4.6, 0, 6, 0xfff3e0); box(16, 2, 0, 3.6, -13, 4, 0xf2f8ff); box(12, 3, 12, 5, 4, 3.4, 0xd6e9ff);
   }
   const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 32), new THREE.MeshBasicMaterial({ color: night ? 0x0b1115 : 0x9aa4a9 }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -0.4; s.add(floor);
@@ -292,17 +294,17 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   scene.add(car, mirror);
 
   const val = (value) => ({ value });
-  const u = { zenith: val(new THREE.Color()), horizon: val(new THREE.Color()), floor: val(new THREE.Color()), mirror: val(0.8), night: val(0), move: val(0), road: val(0), fast: val(0), light: val(1), tail: val(0), mid: val(960), half_: val(460) };
+  const u = { zenith: val(new THREE.Color()), horizon: val(new THREE.Color()), floor: val(new THREE.Color()), mirror: val(0.8), night: val(0), move: val(0), road: val(0), fast: val(0), open: val(0), light: val(1), tail: val(0), mid: val(960), half_: val(460) };
   const pos = 'varying vec3 p; void main(){ p=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }';
-  const shared = `varying vec3 p; uniform vec3 zenith,horizon,floorColor; uniform float mirror,night,move,road,fast,light,tail,mid,half_;
+  const shared = `varying vec3 p; uniform vec3 zenith,horizon,floorColor; uniform float mirror,night,move,road,fast,open,light,tail,mid,half_;
     vec2 pixel(){ return gl_FragCoord.xy/${scale.toFixed(1)}; }
-    // Respect the margins used for the controls.
-    float veil(){ vec2 f=pixel(); return (1.-smoothstep(half_*.72,half_*1.02,abs(f.x-mid)))*mix(.12,1.,smoothstep(105.,215.,f.y)); }
+    // Respect the margins used for the controls. The open view has none: the panel cuts it wherever it ends.
+    float veil(){ vec2 f=pixel(); return open>0.?1.:(1.-smoothstep(half_*.72,half_*1.02,abs(f.x-mid)))*mix(.12,1.,smoothstep(105.,215.,f.y)); }
     vec3 windBackdrop(){
-      vec2 v=(pixel()-vec2(960.,390.))/vec2(710.,540.);
+      vec2 v=(pixel()-vec2(960.,mix(390.,410.,open)))/mix(vec2(710.,540.),vec2(640.,470.),open);
       float body=exp(-dot(v,v)*1.3);
-      vec3 edge=mix(vec3(.48,.50,.52),vec3(.018,.021,.026),night);
-      vec3 centre=mix(vec3(.70,.72,.74),vec3(.067,.071,.082),night);
+      vec3 edge=mix(vec3(.86,.94,1.03),vec3(.018,.021,.026),night);
+      vec3 centre=mix(vec3(1.75,1.82,1.88),vec3(.067,.071,.082),night);
       // A soft bloom around the silhouette.
       vec2 plume=v*vec2(1.9,1.5);
       vec3 glow=mix(vec3(.12,.07,.055),vec3(.055,.007,.005),night);
@@ -335,7 +337,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
         float proximity=1.-smoothstep(3.,18.,r);
         // Leave a little texture visible immediately behind the tyres.
         float trail=1.-smoothstep(160.,340.,abs(pixel().x-mid));
-        float mask=max(veil(),trail*.86)*(1.-smoothstep(1.,13.,r));
+        float mask=max(veil(),trail*.86)*(1.-smoothstep(mix(1.,6.,open),mix(13.,24.,open),r));
         vec3 matte=windBackdrop()*(1.-proximity*mix(.26,.33,night));
         // Favour lighter flecks on the night surface and darker ones in daylight.
         float contrast=mix(1.08,1.8,night);
@@ -371,7 +373,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   // Wind moves around the fixed car. The paths wrap over 144 m and fade before both ends.
   const moving = (geometry, count, seed, vertex, fragment) => {
     const m = new THREE.InstancedMesh(geometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: us,
-      vertexShader: `attribute vec4 seed; varying vec3 p; varying vec4 s; varying vec3 l; uniform float move,fast,night; void main(){
+      vertexShader: `attribute vec4 seed; varying vec3 p; varying vec4 s; varying vec3 l; uniform float move,fast,night,open; void main(){
         s=seed; l=position; vec3 q; ${vertex}
         p=q; gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);
       }`,
@@ -382,7 +384,8 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   };
   // Straight, tapered speed lines. Each pair shares a direction and travels
   // past the camera in two or three whole cycles per 144 m of ground.
-  const wind = moving(new THREE.PlaneGeometry(1, 1), 264, (i, c) => {
+  const LINES = 264;
+  const wind = moving(new THREE.PlaneGeometry(1, 1), 2 * LINES, (i, c) => {
     const pair = Math.floor(i / 2), k = pair * 4;
     const angle = (pair % 12 + rnd(k) * .88) / 12;
     const phase = (Math.floor(pair / 12) + rnd(k + 2)) / 11;
@@ -394,17 +397,17 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     float span=mix(3.6+seed.w*5.5,7.+seed.w*9.,fast)*mix(1.,.58,accent);
     float z=mod(seed.z*72.+move*speed,72.)-36.+position.y*span;
     // Low beside the car, on both sides, so that none crosses its body
-    float side=sign(cos(a)), out_=1.5+seed.y*5.5;
-    float width=mix(.024,.062,seed.w*seed.w)*mix(1.,.4,accent)*mix(1.,1.22,fast);
+    float side=sign(cos(a)), out_=1.5+seed.y*mix(5.5,12.,open);
+    float width=mix(.024,.062,seed.w*seed.w)*mix(1.,.4,accent)*mix(1.,1.22,fast)*mix(1.,1.4,open);
     q=vec3(side*out_+position.x*width,.05+.5*abs(sin(a))*min(1.,out_-1.4),z);
   `, `
-    float mask=smoothstep(-15.,-5.,p.z)*(1.-smoothstep(4.,11.,p.z))*veil();
+    float mask=smoothstep(mix(-15.,-28.,open),mix(-5.,-15.,open),p.z)*(1.-smoothstep(mix(4.,13.,open),mix(11.,26.,open),p.z))*veil();
     float t=l.y+.5;
     float tip=smoothstep(0.,.84,t)*(1.-smoothstep(.84,1.,t));
     float aa=max(.065,fwidth(l.x)*.5);
     float stroke=(1.-smoothstep(-aa,aa,abs(l.x)-.44*tip))*min(1.,.64/aa);
     vec3 pearl=mix(vec3(1.55),vec3(.66,.73,.82),night);
-    vec3 ink=mix(vec3(.055,.068,.080),vec3(.30,.35,.42),night);
+    vec3 ink=mix(vec3(.03,.05,.075),vec3(.30,.35,.42),night);
     float tone=fract(s.y*7.+s.w*3.);
     vec3 tint=mix(ink,pearl,step(.42,tone));
     tint=mix(tint,vec3(.98,.046,.023),step(.85,tone)*mix(.64,.98,fast));
@@ -453,11 +456,11 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   }
   const tint = (into, a, b, n, light) => into.set(a).lerp(new THREE.Color(b), n).multiplyScalar(light), lerp = THREE.MathUtils.lerp;
   /** cam: from resolve(). night, road, fast: 0..1. show: how much of the car has appeared, 0..1. turn: angle of the lights around the car. */
-  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, phase = -1, show = 1, mid = 960, half = 460 } = {}) {
+  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, phase = -1, show = 1, open = 0, mid = 960, half = 460 } = {}) {
     const D = LOOK.day, N = LOOK.night;
     aim(cam);
     tint(u.zenith.value, D.zenith, N.zenith, night, light); tint(u.horizon.value, D.horizon, N.horizon, night, light); tint(u.floor.value, D.floor, N.floor, night, light);
-    u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.light.value = light; u.mid.value = mid; u.half_.value = half;
+    u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.open.value = open; u.light.value = light; u.mid.value = mid; u.half_.value = half;
     scene.environment = envs[night > 0.5 ? 1 : 0];
     scene.environmentIntensity = lerp(D.env, N.env, night) * light * (0.3 + 0.7 * Math.abs(2 * night - 1));
     scene.environmentRotation.set(turn + cam.sun + road * .60, 0, 0);
@@ -465,7 +468,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     mats.glass.roughness = .05 + road * .16;
     key.intensity = lerp(D.key, N.key, night) * light; shadow.material.opacity = lerp(D.shadow, N.shadow, night);
     mats.park.emissiveIntensity = lamp * 2.6; mats.park.userData.run.value = run;
-    const red = lamp * 1.5; mats.tail.emissiveIntensity = red; u.tail.value = red * light * 0.3;
+    const red = Math.max(lamp * 1.5, road * (1 - night) * 1.2); mats.tail.emissiveIntensity = red; u.tail.value = red * light * 0.3;
     for (const m of wheels) m.rotation.x = angle;
     ground.material.uniforms.phase.value = phase;
     if (phase >= 0 || padLights[0].parent) {
@@ -476,7 +479,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
         led.intensity = lerp(6, 1.45, night) * (.42 + .58 * wave);
       }
     }
-    wind.visible = road > 0.45;
+    wind.visible = road > 0.45; wind.count = open ? 2 * LINES : LINES;
     quad.material.uniforms.show.value = show;
     if (show < 1) {
       bare ??= new THREE.WebGLRenderTarget(W * scale, H * scale, { type: THREE.HalfFloatType });

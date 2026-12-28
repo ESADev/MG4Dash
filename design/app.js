@@ -1,6 +1,6 @@
 // The launcher's interface over the rendered car. Car values are samples.
 import { createPlayer } from './player.js';
-import { WELCOME_UI, TURN } from './clips.js';
+import { WELCOME_UI, TURN, BESIDE } from './clips.js';
 import { tap } from './sound.js';
 import { Track, soup, WAITING, WAITING_STOPS } from './motion.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -19,9 +19,9 @@ const key = (id, icon, text, more = '') => `<button class="key" data-t="${id}" $
 const warmKey = (id, icon, text, name, levels) => `<button class="key warm" data-t="${id}" aria-label="${name}">${icon}${text}${levels ? `<span class="dots" data-level="${id}">${'<i></i>'.repeat(levels)}</span>` : ''}</button>`;
 const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:${y}px;${w ? `width:${w}px;` : ''}--n:${n};${more}">${html}</div>`;
 const S = { page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', power: 'Normal', steer: 'Normal', pedal: 'Normal', sheet: false, regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
-  current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: localStorage.getItem('flip') === 'left', sound: localStorage.getItem('sound') !== 'off',
+  stations: 'fav', current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: localStorage.getItem('flip') === 'left', sound: localStorage.getItem('sound') !== 'off',
   moving: false, fast: false, fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
-  ac: true, oto: true, ic: false, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, yuz: true, ayak: false, cam: false };
+  ac: true, oto: true, air: 1, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, yuz: true, ayak: false, cam: false };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A reload keeps the choice made in the form below the screen
 const chosenLook = () => $('[name=look]:checked').value, setLook = (v) => { S.look = root.dataset.look = v; };
@@ -36,9 +36,18 @@ const SOURCES = {
   bt: { name: 'Bluetooth', icon: 'bluetooth', from: 'Telefondan çalıyor', items: [['Gün Batımı', 'Sahil Yolu', '#d8553a', '#7d2350', '#f3b25c', 214], ['Gece Hattı', 'Kuzey Işığı', '#2b6f8f', '#1c2c5e', '#9fe0d2', 187], ['Uzun Yol', 'Dört Mevsim', '#6b7f3a', '#234a3c', '#f0d77a', 243], ['Eski Liman', 'Sahil Yolu', '#8a5a44', '#3b2a3f', '#e9c7a0', 201], ['İlk Kar', 'Kuzey Işığı', '#7f95ab', '#33456b', '#eef3f6', 176]] },
   aa: { name: 'Android Auto', icon: 'navigation', from: 'Android Auto uygulamasından çalıyor', items: [['Yarım Kalan', 'Ada Vapuru', '#a8476f', '#3d2560', '#ffb38a', 198], ['Rüzgâr Payı', 'Ada Vapuru', '#2f8a7a', '#173f55', '#d7ec9a', 225], ['Akşamüstü', 'Mavi Oda', '#c9803a', '#6a2f3c', '#ffe1a6', 233]] },
   usb: { name: 'USB', icon: 'usb', from: 'USB bellekten çalıyor', items: [['Şehir Uyurken', 'Mavi Oda', '#4a5fa8', '#241f4d', '#f2a0b5', 262], ['Son Durak', 'Dört Mevsim', '#b34b3c', '#40202f', '#f6c56b', 219], ['Yayla', 'Taş Köprü', '#4f8f56', '#1f4640', '#e6eea2', 205], ['Dönüş', 'Taş Köprü', '#8c6bb0', '#36285a', '#f0c4de', 190]] },
-  radio: { name: 'Radyo', icon: 'radio', from: 'Canlı yayın', items: [['Şehir FM', '94,3 MHz', '#c4513f', '#51222f', '#ffd08a'], ['Kıyı Radyo', '98,8 MHz', '#2e7f9c', '#17375a', '#bfe9e4'], ['Gece Caz', '101,6 MHz', '#8d6a35', '#3b2a35', '#f4d89a'], ['Haber 24', '105,2 MHz', '#5e7486', '#28384a', '#e4ecf0']] },
+  radio: { name: 'Radyo', icon: 'radio', from: 'Canlı yayın', items: [['Şehir FM', '94,3 MHz', '#c4513f', '#51222f', '#ffd08a'], ['Kıyı Radyo', '98,8 MHz', '#2e7f9c', '#17375a', '#bfe9e4'], ['Gece Caz', '101,6 MHz', '#8d6a35', '#3b2a35', '#f4d89a'], ['Haber 24', '105,2 MHz', '#5e7486', '#28384a', '#e4ecf0'], ['Anadolu Türkü', '88,4 MHz', '#a8583a', '#4a2a2c', '#f0c98c'], ['Klasik Dalga', '91,6 MHz', '#6b5a93', '#2a2747', '#e3d3f4'], ['Yol Radyo', '96,1 MHz', '#3f8a63', '#1c3f3c', '#d4efb8'], ['Pop Merkez', '103,7 MHz', '#c04a7c', '#4b2150', '#ffc2d0']].sort((a, b) => parseFloat(a[1]) - parseFloat(b[1])) },
 };
 const items = () => SOURCES[S.src].items, current = () => items()[S.song];
+/** The favourite stations, by name. The list shows them, or every station; the skip keys move through what it shows. */
+const favourites = new Set(JSON.parse(localStorage.getItem('stations') || '["Şehir FM","Gece Caz","Yol Radyo"]'));
+const shownSongs = () => items().map((_, i) => i).filter((i) => S.src !== 'radio' || S.stations === 'all' || favourites.has(items()[i][0]));
+const firstSong = (src) => (src === 'radio' ? Math.max(0, SOURCES.radio.items.findIndex(([n]) => favourites.has(n))) : 0);
+function nextSong(d) {
+  const shown = shownSongs(), rows = shown.length ? shown : items().map((_, i) => i);
+  return d > 0 ? rows.find((i) => i > S.song) ?? rows[0] : rows.findLast((i) => i < S.song) ?? rows.at(-1);
+}
+const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.85 5.77 6.37.93-4.61 4.49 1.09 6.34L12 17.34l-5.7 2.99 1.09-6.34L2.78 9.5l6.37-.93z"/></svg>';
 const RAIL = [['home', 'house', 'Ana ekran'], ['climate', 'fan', 'Klima'], ['energy', 'zap', 'Enerji'], ['vehicle', 'car', 'Araç'], ['phone', 'phone', 'Telefon'], ['apps', 'layout-grid', 'Uygulamalar']];
 const play = `<button class="round" aria-label="Oynat ya da duraklat" data-a="play">${PLAY}</button>`;
 const skip = (d) => `<button class="round" aria-label="${d < 0 ? 'Önceki' : 'Sonraki'}" data-a="skip:${d}">${ic(d < 0 ? 'skip-back' : 'skip-forward')}</button>`;
@@ -46,6 +55,8 @@ const song = '<div class="title"><b data-song="0"></b><span class="soft" data-so
 const heat = `<div class="row heat"><button class="round" aria-label="Isıyı azalt" data-a="temp:-1">${ic('minus')}</button><span class="temp" data-v="temp"></span><button class="round" aria-label="Isıyı artır" data-a="temp:1">${ic('plus')}</button></div>`;
 const seg = (id, list) => `<div class="seg" data-seg="${id}"><i></i>${list.map((t) => `<button data-a="${id}:${t}">${t}${t === 'Özel' ? ic('sliders-horizontal', 24, 'more') : ''}</button>`).join('')}</div>`;
 const MODES = ['Kar', 'Eko', 'Normal', 'Spor', 'Özel'];
+// Where the air comes from. The car's own values and order, as in the app: CarBridge.setRecirc, nextRecirc.
+const AIR = { 1: ['cloud', 'Dış hava'], 0: ['refresh-cw', 'İç hava'], 2: ['cloud-cog', 'Oto hava'] }, NEXT_AIR = { 1: 0, 0: 2, 2: 1 };
 // The Custom mode's own settings. The three exist in the car (MG4Control: CustomDriveScale); power starts at Eco, the others at Comfort.
 const CUSTOM = [['power', 'Güç', 'Eko'], ['steer', 'Direksiyon'], ['pedal', 'Fren pedalı']];
 const sheet = () => `<div class="sheet" role="group" aria-label="Özel mod ayarları" inert><div class="sheet-head"><b>Özel mod</b><button class="round" aria-label="Özel mod ayarlarını kapat" data-a="closeSheet">${ic('x')}</button></div>
@@ -85,13 +96,13 @@ $('#ui').innerHTML = `
   ${at(944, 32, 928, 0, `<div class="row" style="justify-content:space-between"><h2>Klima</h2><span class="soft">Dışarısı 9°, içerisi 18°</span></div>`)}
   ${at(944, 92, 928, 1, `<div class="row" style="justify-content:space-between"><button class="round" style="width:112px;height:112px" aria-label="Isıyı azalt" data-a="temp:-1">${ic('minus', 48)}</button><div class="big" style="font-size:130px"><span data-v="temp"></span></div><button class="round" style="width:112px;height:112px" aria-label="Isıyı artır" data-a="temp:1">${ic('plus', 48)}</button></div>`)}
   ${at(944, 232, 928, 2, slide('fan', 'fan', 'Fan', 0, 7, 1))}
-  ${at(944, 352, 928, 3, `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}${key('ic', 'refresh-cw', 'İç hava')}${key('arka', 'heater', 'Arka cam')}${key('cam', 'wind', 'Ön cam')}${key('yuz', 'arrow-up-right', 'Yüz')}${key('ayak', 'footprints', 'Ayak')}${warmKey('dir', HELM, 'Direksiyon', 'Direksiyon ısıtma')}</div>`)}
+  ${at(944, 352, 928, 3, `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<button class="key air" data-a="air"></button>${key('arka', 'heater', 'Arka cam')}${key('cam', 'wind', 'Ön cam')}${key('yuz', 'arrow-up-right', 'Yüz')}${key('ayak', 'footprints', 'Ayak')}${warmKey('dir', HELM, 'Direksiyon', 'Direksiyon ısıtma')}</div>`)}
   ${at(944, 584, 928, 4, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${warmKey('kd', SEAT, 'Sürücü', 'Sürücü koltuğu ısıtma', 3)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), 'Yolcu', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
 </section>
 <section class="page" data-page="energy" style="--from:60px">
   ${at(168, 48, 500, 0, '<h2>Enerji</h2>')}
-  ${at(980, 36, 100, 1, key('hist', 'chart-column', '', 'aria-label="Son 50 km tüketimi göster" style="width:100px"'))}
-  ${at(438, 53, 518, 0, `<div class="history" inert><div><span class="soft">Son 50 km</span><b>15,4 kWh/100 km</b></div>
+  ${at(168, 584, 100, 1, key('hist', 'chart-column', '', 'aria-label="Son 50 km tüketimi göster" style="width:100px"'))}
+  ${at(300, 600, 560, 0, `<div class="history" inert><div><span class="soft">Son 50 km</span><b>15,4 kWh/100 km</b></div>
     <div class="chart">${bars.map((v, k) => `<i style="height:${v / 24 * 100}%;--k:${k}" ${v > 20 ? 'class="hi"' : ''}></i>`).join('')}</div></div>`)}
   ${at(1184, 34, 688, 1, `<div class="energy-head"><div class="big"><span data-v="socn"></span><small>%</small></div>
     <div><b><span class="soft kw" data-v="kw"></span><span data-v="range"></span> km</b><span class="soft" data-v="chg"></span></div></div>
@@ -127,7 +138,6 @@ $('#ui').innerHTML = `
 <section id="side">
   <div class="side-clock clock" data-v="clock"></div>
   <button class="round close-aa" aria-label="Android Auto'yu kapat, tam ekrana dön" data-a="split">${ic('maximize-2')}</button>
-  <button class="round swap-aa" aria-label="Android Auto'yu öbür yana al" data-a="flip">${ic('arrow-left-right')}</button>
   <div class="status"><div class="row line"><div class="swap"><span data-only="park charge"><span data-v="range"></span> km</span><span data-only="drive"><span data-v="speed"></span> km/sa</span></div><span class="soft" data-v="soc"></span></div><div class="bar"><i data-soc></i></div></div>
   <div id="sidebody" style="--n:2">
     <div data-side="media"><div class="mini"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}</button><div class="mini-ctl">${skip(-1)}${play}${skip(1)}</div></div></div>
@@ -144,8 +154,9 @@ $('#music').innerHTML = `<canvas id="aura"></canvas>
   <div class="m-cover"><div class="cover"></div></div>
   <div class="m-info">${song}</div>
   <div class="m-time"><label class="seek"><div class="bar"><i data-time></i></div><input id="seek" type="range" min="0" max="1000" aria-label="Parçadaki yer"></label><div class="row soft"><span data-v="pos"></span><span data-v="len"></span></div></div>
-  <div class="m-ctl row">${skip(-1)}${play}${skip(1)}</div>
+  <div class="m-ctl row">${skip(-1)}${play}${skip(1)}<button class="round fav" data-a="fav">${STAR}</button></div>
   <div class="m-src seg" data-seg="src"><i></i>${Object.entries(SOURCES).map(([k, s]) => `<button data-a="src:${k}" aria-label="${s.name}">${ic(s.icon, 32)}<span>${s.name}</span></button>`).join('')}</div>
+  <div class="m-tabs"><div class="seg" data-seg="stations"><i></i><button data-a="stations:fav">Favoriler</button><button data-a="stations:all">Tümü</button></div></div>
   <div class="m-list"></div>`;
 
 // ── Android Auto, a stand-in at its real size ────────────────────────────────
@@ -207,8 +218,19 @@ const mood = () => {
   $$('[data-song]').forEach((e) => { e.textContent = s[e.dataset.song]; });
   $$('[data-from]').forEach((e) => { e.innerHTML = ic(SOURCES[S.src].icon, 28); });
   screen.toggleAttribute('data-radio', S.src === 'radio');
-  const list = $('.m-list'); if (list.dataset.src !== S.src) { list.dataset.src = S.src; list.innerHTML = items().map(([n, who, a, b, c], i) => `<button data-a="pick:${i}" style="--n:${i}"><span class="chip" style="background:linear-gradient(150deg,${a},${b} 75%)"><i style="background:${c}"></i></span><span class="title"><b>${n}</b><span class="soft">${who}</span></span><span class="eq"><i></i><i></i><i></i></span></button>`).join(''); $$('button', list).forEach((e, i) => anim(e, [{ translate: '40px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], 520, undefined, { delay: 40 * i, fill: 'backwards' })); }
-  $$('button', list).forEach((e, i) => e.setAttribute('aria-current', i === S.song));
+  const list = $('.m-list'), radio = S.src === 'radio', rows = shownSongs(), key = `${S.src} ${rows}`;
+  if (list.dataset.key !== key) {
+    // The rows come in one after another only for another list, not when a star changes this one
+    const fresh = list.dataset.list !== `${S.src} ${S.stations}`; list.dataset.key = key; list.dataset.list = `${S.src} ${S.stations}`;
+    list.innerHTML = rows.map((i) => { const [n, who, a, b, c] = items()[i]; return `<div class="m-row"><button data-a="pick:${i}"><span class="chip" style="background:linear-gradient(150deg,${a},${b} 75%)"><i style="background:${c}"></i></span><span class="title"><b>${n}</b><span class="soft">${who}</span></span><span class="eq"><i></i><i></i><i></i></span></button>${radio ? `<button class="fav" data-a="fav:${i}">${STAR}</button>` : ''}</div>`; }).join('')
+      || '<p class="soft">Favori kanal yok. Çalan kanalı yıldızla ya da Tümü listesinden seç.</p>';
+    if (fresh) $$('.m-row', list).forEach((e, i) => anim(e, [{ translate: '40px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], 520, undefined, { delay: 40 * i, fill: 'backwards' }));
+  }
+  $$('[data-a^=pick]', list).forEach((e) => e.setAttribute('aria-current', e.dataset.a === `pick:${S.song}`));
+  if (radio) for (const e of $$('.fav')) {
+    const [name] = items()[e.dataset.a.split(':')[1] || S.song], on = favourites.has(name);
+    e.setAttribute('aria-pressed', on); e.setAttribute('aria-label', `${name}, ${on ? 'favorilerden çıkar' : 'favorilere ekle'}`);
+  }
 };
 /** Moved with `translate`, which the stretch does not multiply; the target is kept apart, because the browser rounds what it is given. */
 function thumb(e, to, stretch) { if (e.dataset.to === to) return; const first = !e.dataset.to; e.dataset.to = to; e.style.translate = to; if (!first) anim(e, [{ scale: '1 1' }, { scale: stretch, offset: 0.35 }, { scale: '1 1' }], 520, 'ease-in-out'); }
@@ -227,6 +249,11 @@ function setAmpMenu(open) {
   $('#amp-options').inert = !open;
   // The menu covers these two controls, including their extended touch areas.
   $('[data-a=startCharge]').inert = $('[data-t=v2l]').inert = open;
+}
+function paintAir() {
+  const b = $('.air'), [icon, name] = AIR[S.air];
+  b.innerHTML = `${ic(icon)}<span>${name}</span><span class="dots">${[1, 0, 2].map((v) => `<i class="${v === S.air ? 'on' : ''}"></i>`).join('')}</span>`;
+  b.setAttribute('aria-label', `Hava kaynağı: ${name}`);
 }
 function paintEnergy() {
   screen.toggleAttribute('data-charge', charging());
@@ -248,7 +275,7 @@ function paint() {
   screen.toggleAttribute('data-stock', S.stock);
   $('#stock').inert = !S.stock;
   $('#ui').inert = S.stock;
-  grip.inert = !S.split;
+  grip.inert = !S.split; if (!S.split) bubble(false);
   $('#apps').inert = !S.apps || S.stock; $('.manual').inert = S.oto; if (document.activeElement !== $('#seek')) $('#seek').value = song_ * 1000;
   for (const e of $$('[data-v]')) roll(e, String(V[e.dataset.v]()));
   for (const e of $$('[data-t]')) e.setAttribute('aria-pressed', !!S[e.dataset.t]);
@@ -289,15 +316,17 @@ $('.pressures').innerHTML = tyres.map(([id, label, kPa]) => {
 const T = Object.fromEntries(Object.entries({ speed: 0, wide: 1920, beside: 0, compact: 0, flip: 0, road: 0, warm: 0, soup: 0 }).map(([k, v]) => [k, new Track(v)]));
 // The launcher's panel beside Android Auto: as it opens, its limits, and from where it shows everything at once.
 // Android Auto needs at least 800 x 480; it always has the full height here.
-const PANEL = 640, NARROW = 340, WIDEST = 1920 - 800, ROOMY = 1004;
+const GAP = 24, PANEL = 640, NARROW = 340, WIDEST = 1920 - GAP - 800, ROOMY = 1004;
 T.flip.v = T.flip.to_ = S.flip ? 1 : 0;
 // While Android Auto opens or closes the panel keeps the layout it is going to have, or had
 let cap = WIDEST;
 const panelWidth = () => clamp(T.wide.v, NARROW, cap), panelLeft = () => T.flip.v * (1920 - panelWidth());
+/** The launcher's panel on its way to the other side, pushing Android Auto out of its place: from 0 the left, 1 the right. */
+let push = null, pushSoon = false, seam = 0;
 let panel = PANEL, drag = null, welcoming = false, fanSpeed = 0, fanAngle = 0, song_ = 0.36, goal = 72, stood = 0;
 const driving = () => S.moving && S.scene && !reduced && (S.split || S.page === 'home');
 function view() {
-  if (driving()) return S.fast ? 'fast' : 'drive';
+  if (driving()) return S.split ? (S.fast ? 'rush' : 'beside') : S.fast ? 'fast' : 'drive';
   if (S.split) return 'home';
   return S.page;
 }
@@ -305,13 +334,16 @@ function go() {
   const s = reduced ? 0 : 1;
   T.beside.to(S.split ? 1 : 0, 1.15 * s); T.road.to(driving() ? 1 : 0, TURN * s);
 }
-/** Where the picture stands: the whole screen, or fitted into the panel beside Android Auto. */
-function place() {
-  const width = panelWidth(), w = Math.min(1.15, width / PANEL), b = T.beside.v, r = T.road.v;
-  const compact = T.compact.v, s = (0.60 * w * (1 - r) + 0.63 * w ** 0.6 * r) * (1 - 0.26 * compact);
-  return [(panelLeft() + width / 2 - 960 * s) * b, (218 - 33 * compact - (325 + 22 * r) * s) * b, 1 + (s - 1) * b];
+/** Where the picture stands: the whole screen, or fitted into the panel beside Android Auto. small: a driving view of the panel. */
+function place(small) {
+  const width = panelWidth(), w = Math.min(1.15, width / PANEL), b = T.beside.v, r = T.road.v, mix = (from, to, e) => from + (to - from) * e;
+  const compact = T.compact.v, inPanel = (0.60 * w * (1 - r) + 0.63 * w ** 0.6 * r) * (1 - 0.26 * compact * (1 - r));
+  // The car's middle and size first: both driving views show it at the same place, so one can fade into the other
+  const full = 325 + 22 * r, x = mix(960, panelLeft() + width / 2, b), y = mix(full, 218 - 33 * compact, b), size = mix(1, inPanel, b);
+  const s = small ? size * mix(1, BESIDE.zoom, r) : size;
+  return [x - 960 * s, y - (small ? mix(325, BESIDE.y, r) : full) * s, s];
 }
-const sweep = soup($('#soup'), WAITING_STOPS), aura = soup($('#aura')), air = [0, 1, 2, 3, 4].map(() => [0, 0, 0]);
+const sweep = soup($('#soup'), WAITING_STOPS), sweepBehind = soup($('#ghost canvas'), WAITING_STOPS), aura = soup($('#aura')), air = [0, 1, 2, 3, 4].map(() => [0, 0, 0]);
 let settle;
 /** The colours stay until Android Auto has drawn itself at the new size. */
 function reveal(ms) { clearTimeout(settle); settle = setTimeout(() => { if (!drag) T.soup.to(0, 0.7); }, ms / rate); }
@@ -337,7 +369,12 @@ const DO = {
     // The cover travels between its small and its large place
     if (a.width) anim(big, S.music ? [there, { transform: 'none' }] : [{ transform: 'none' }, there], S.music ? 760 : 420, S.music ? undefined : 'cubic-bezier(.5,0,.3,1)');
   },
-  src(k) { if (!S.music) DO.music(); if (k === S.src) return; DO.change(() => { S.src = k; S.song = 0; }, 1); },
+  src(k) { if (!S.music) DO.music(); if (k === S.src) return; DO.change(() => { S.src = k; S.song = firstSong(k); }, 1); },
+  stations(v) { S.stations = v; mood(); },
+  fav(i, b) {
+    const [name] = items()[i || S.song], on = !favourites.delete(name); if (on) favourites.add(name);
+    localStorage.setItem('stations', JSON.stringify([...favourites])); bump($('.star', b), [{ scale: 1 }, { scale: on ? 1.35 : 0.8 }, { scale: 1 }], 420); mood();
+  },
   pick(i) { const d = Number(i) - S.song; if (d) DO.change(() => { S.song = Number(i); S.play = true; }, Math.sign(d)); },
   page(p, b) {
     if (p !== 'phone') S.music = false;
@@ -359,13 +396,27 @@ const DO = {
     }
     go();
   },
-  /** Android Auto slides over the panel to the other side, the panel goes the other way beneath it. */
-  flip() { S.flip = !S.flip; localStorage.setItem('flip', S.flip ? 'left' : 'right'); T.flip.to(S.flip ? 1 : 0, reduced ? 0 : 0.9); },
+  air(_, b) {
+    S.air = NEXT_AIR[S.air]; paintAir();
+    anim($('.i', b), S.air === 0 ? [{ rotate: '0deg' }, { rotate: '360deg' }] : [{ translate: '-12px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], 520);
+  },
+  divider() {
+    bubble(false);
+    if (!panel) { T.soup.to(1, 0.22); setPanel(PANEL, 0.8); return reveal(1500); }
+    if (push || pushSoon) return;
+    // First the colours cover the map, then the panel sets off
+    pushSoon = true; clearTimeout(settle); T.soup.to(1, reduced ? 0 : 0.22);
+    setTimeout(() => {
+      pushSoon = false; if (!S.split) return;
+      push = { from: S.flip ? 1 : 0 }; S.flip = !S.flip; localStorage.setItem('flip', S.flip ? 'left' : 'right');
+      T.flip.to(S.flip ? 1 : 0, reduced ? 0 : 1.15);
+    }, reduced ? 0 : 240 / rate);
+  },
   temp(d, b) { S.temp = clamp(S.temp + Number(d), 16, 28); bump($('.i', b), [{ scale: 1 }, { scale: 1.35 }, { scale: 1 }], 380); },
   play() { S.play = !S.play; },
   skip(d, b) {
     anim($('.i', b), [{ translate: '0 0' }, { translate: `${Number(d) * 9}px 0` }, { translate: '0 0' }], 420);
-    DO.change(() => { S.song = (S.song + Number(d) + items().length) % items().length; }, Number(d));
+    DO.change(() => { S.song = nextSong(Number(d)); }, Number(d));
   },
   /** Another song or source: the old cover leaves on one side, the new one comes from the other. */
   change(what, d) {
@@ -387,7 +438,7 @@ const DO = {
     }, 11000 / rate);
   },
 };
-const TAP = { ac: [{ rotate: '0deg' }, { rotate: '180deg' }], ic: [{ rotate: '0deg' }, { rotate: '360deg' }], yuz: [{ translate: '0 0' }, { translate: '6px -6px' }, { translate: '0 0' }], ayak: [{ translate: '0 0' }, { translate: '0 7px' }, { translate: '0 0' }], cam: [{ translate: '0 0' }, { translate: '8px 0' }, { translate: '0 0' }], arka: [{ translate: '0 0' }, { translate: '0 -6px' }, { translate: '0 0' }], dir: [0, -28, 22, -8, 0].map((r) => ({ rotate: `${r}deg` })), hiz: [0, 26, -8, 0].map((r) => ({ rotate: `${r}deg` })), scene: [{ translate: '0 0' }, { translate: '14px 0' }, { translate: '0 0' }] };
+const TAP = { ac: [{ rotate: '0deg' }, { rotate: '180deg' }], yuz: [{ translate: '0 0' }, { translate: '6px -6px' }, { translate: '0 0' }], ayak: [{ translate: '0 0' }, { translate: '0 7px' }, { translate: '0 0' }], cam: [{ translate: '0 0' }, { translate: '8px 0' }, { translate: '0 0' }], arka: [{ translate: '0 0' }, { translate: '0 -6px' }, { translate: '0 0' }], dir: [0, -28, 22, -8, 0].map((r) => ({ rotate: `${r}deg` })), hiz: [0, 26, -8, 0].map((r) => ({ rotate: `${r}deg` })), scene: [{ translate: '0 0' }, { translate: '14px 0' }, { translate: '0 0' }] };
 screen.addEventListener('pointerdown', (e) => { const b = e.target.closest('.key'); if (!b) return; const r = b.getBoundingClientRect(); b.style.setProperty('--px', `${(e.clientX - r.left) / r.width * 100}%`); b.style.setProperty('--py', `${(e.clientY - r.top) / r.height * 100}%`); });
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('.amp-picker') && !$('#amp-options').inert) setAmpMenu(false);
@@ -424,10 +475,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms / rate));
 
 // ── Dragging the edge between the launcher and Android Auto ──────────────────
 const grip = $('#grip'), px = (e) => (e.clientX - screen.getBoundingClientRect().left) / screen.getBoundingClientRect().width * 1920;
+// Android Auto fills the screen, or closes, only when the edge is taken all the way: this near the end of the screen
+const END = 70, SHUT = 1900;
 grip.addEventListener('pointerdown', (e) => { grip.setPointerCapture(e.pointerId); drag = { from: px(e), at: T.wide.v, x: T.wide.v, moved: false }; });
 grip.addEventListener('pointermove', (e) => {
-  if (!drag) return; const d = (px(e) - drag.from) * (S.flip ? -1 : 1); if (Math.abs(d) > 6 && !drag.moved) { drag.moved = true; clearTimeout(settle); T.soup.to(1, 0.22); screen.toggleAttribute('data-drag', true); }
-  const w = drag.at + d; drag.x = w < 0 ? 0 : w > WIDEST ? WIDEST + (w - WIDEST) * 0.45 : w;
+  if (!drag) return; const d = (px(e) - drag.from) * (S.flip ? -1 : 1);
+  if (Math.abs(d) > 10 && !drag.moved) { drag.moved = true; bubble(false); clearTimeout(settle); T.soup.to(1, 0.22); screen.toggleAttribute('data-drag', true); }
+  // Beyond a size it can keep, the edge resists; at the very end it gives way and shows what letting go will do
+  const w = drag.at + d;
+  drag.x = w < END ? 0 : w > 1920 - END ? SHUT : w < NARROW ? NARROW - (NARROW - w) * 0.22 : w > WIDEST ? WIDEST + (w - WIDEST) * 0.22 : w;
 });
 function endDrag() {
   drag = null;
@@ -437,12 +493,25 @@ const drop = () => {
   if (!drag) return;
   const { x, moved } = drag;
   endDrag();
-  if (!moved) { T.soup.to(1, 0.22); setPanel(panel ? 0 : PANEL, 0.8); return reveal(1500); }
-  if (x > WIDEST + 60) { DO.split(); return paint(); }
-  setPanel(x < NARROW / 2 ? 0 : clamp(Math.round(x), NARROW, WIDEST), 0.5); reveal(1300);
+  if (!moved) return bubble($('#swap').inert);
+  if (x === SHUT) { DO.split(); return paint(); }
+  setPanel(x === 0 ? 0 : clamp(Math.round(x), NARROW, WIDEST), 0.4); reveal(1300);
 };
 grip.addEventListener('pointerup', drop); grip.addEventListener('pointercancel', drop);
+grip.addEventListener('click', (e) => { if (!e.detail) bubble($('#swap').inert); });
 grip.addEventListener('keydown', (e) => { const d = { ArrowLeft: -60, ArrowRight: 60 }[e.key] * (S.flip ? -1 : 1); if (!d) return; T.soup.to(1, 0.2); const w = panel + d; setPanel(d < 0 ? (w < NARROW ? 0 : w) : clamp(w, NARROW, WIDEST), 0.4); reveal(1200); });
+/** The button in the middle of the divider: the other side, or the panel back when Android Auto has the whole screen. */
+let bubbleEnd;
+function bubble(on) {
+  const b = $('#swap'); clearTimeout(bubbleEnd);
+  if (on) {
+    b.innerHTML = ic(panel ? 'arrow-left-right' : 'columns-2', 40);
+    b.setAttribute('aria-label', panel ? 'Android Auto ile yer değiştir' : 'Paneli geri getir');
+    bubbleEnd = setTimeout(() => bubble(false), 4000);
+  }
+  b.inert = !on;
+}
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#swap,#grip')) bubble(false); });
 
 function setConnection(connected) {
   S.connected = connected;
@@ -451,7 +520,7 @@ function setConnection(connected) {
     // Losing a phone source should never start another source by itself.
     if (S.src === 'bt' || S.src === 'aa') {
       S.play = false;
-      DO.change(() => { S.src = 'radio'; S.song = 0; }, 1);
+      DO.change(() => { S.src = 'radio'; S.song = firstSong('radio'); }, 1);
     }
   }
   showConnection();
@@ -481,7 +550,7 @@ function setCar(v, resume) {
 }
 
 // ── One loop draws everything ────────────────────────────────────────────────
-const fx = $('#fx'), g = fx.getContext('2d'), auto = $('#auto'), side = $('#side');
+const fx = $('#fx'), g = fx.getContext('2d'), auto = $('#auto'), ghost = $('#ghost'), side = $('#side');
 let last = performance.now(), fxOn = false, shownWide = -1, shownFlip = -1, shownBeside = -1, shownCompact = -1;
 /** The player fills what the launcher has: all of it beside the rail, or the panel. */
 function layout() { const m = $('#music').style; m.left = S.split ? `${panelLeft()}px` : '120px'; m.width = `${S.split ? panelWidth() : 1800}px`; }
@@ -489,36 +558,46 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0, now - last) / 1000) * rate, t = now / 1000; last = now;
   for (const k in T) T[k].step(dt);
-  if (drag?.moved) { T.wide.v = T.wide.to_ = drag.x; T.wide.k = null; }
+  if (drag?.moved) { T.wide.v += (drag.x - T.wide.v) * (1 - Math.exp(-dt * 28)); T.wide.to_ = T.wide.v; T.wide.k = null; }
   S.speed = T.speed.v; if (S.car === 'drive') pace();
   // Two rows need extra room below the car on a narrow panel.
   if (S.split && !T.wide.k) cap = WIDEST;
   const compact = S.split && T.wide.v < 600 ? 1 : 0;
   if (T.compact.to_ !== compact) T.compact.to(compact, reduced ? 0 : 0.4);
-  player.draw(dt, place());
+  player.draw(dt, place);
   const wide = T.wide.v;
   // Follow the moving edge on both opening and closing.
   if (T.beside.v !== shownBeside) screen.style.setProperty('--beside', shownBeside = T.beside.v);
   if (T.compact.v !== shownCompact) screen.style.setProperty('--lift', `${(shownCompact = T.compact.v) * 114}px`);
   const flip = T.flip.v;
-  if (wide !== shownWide || flip !== shownFlip) {
+  // The panel has arrived: the field that grew behind it is now exactly Android Auto's, with the same picture in it
+  if (push && !T.flip.k) { push = null; seam += 7; shownWide = -1; reveal(700); }
+  if (wide !== shownWide || flip !== shownFlip || push) {
     shownWide = wide; shownFlip = flip;
     connectionFace();
-    screen.style.setProperty('--panel', `${wide}px`);
-    const width = Math.max(800, 1920 - wide), mix = (right, left) => right + (left - right) * flip, round = Math.min(32, wide / 4);
-    screen.style.setProperty('--panel-x', `${panelLeft()}px`);
-    auto.style.transform = `translate3d(${mix(wide, 1920 - wide - width)}px,0,0)`; auto.style.width = `${width}px`;
-    grip.style.transform = `translate3d(${mix(wide, 1820 - wide)}px,0,0)`; grip.style.opacity = Math.abs(1 - 2 * flip); grip.style.setProperty('--grip', `${mix(12, 80)}px`); auto.style.visibility = grip.style.visibility = wide > 1915 ? 'hidden' : 'visible';
-    auto.style.borderRadius = `${mix(round, 0)}px ${mix(0, round)}px ${mix(0, round)}px ${mix(round, 0)}px`;
-    side.style.width = `${panelWidth()}px`; side.style.left = `${panelLeft()}px`; $('#music').style.opacity = side.style.opacity = clamp((wide - 170) / 150, 0, 1); if (S.split && S.music) layout();
+    const gap = GAP * Math.min(1, wide / NARROW), left = panelLeft(), right = left + panelWidth(), round = Math.min(32, wide / 4);
+    const put = (e, x, w, atLeft) => { e.style.visibility = w > 0 && wide <= 1915 ? 'visible' : 'hidden'; e.style.transform = `translate3d(${x}px,0,0)`; e.style.width = `${Math.max(0, w)}px`; e.style.borderRadius = atLeft ? `0 ${round}px ${round}px 0` : `${round}px 0 0 ${round}px`; };
+    if (push) {
+      const rooms = [[right + gap, 1920 - right - gap, false], [0, left - gap, true]];
+      put(auto, ...rooms[push.from]); put(ghost, ...rooms[1 - push.from]);
+    } else {
+      const w = Math.max(800, 1920 - wide - gap);
+      put(auto, S.flip ? 1920 - wide - gap - w : wide + gap, w, S.flip); ghost.style.visibility = 'hidden';
+    }
+    const middle = clamp(S.flip ? 1920 - wide - gap / 2 : wide + gap / 2, 14, 1906);
+    grip.style.visibility = wide > 1915 || push ? 'hidden' : 'visible'; grip.style.transform = `translate3d(${middle - 40}px,0,0)`;
+    $('#swap').style.left = `${clamp(middle - 50, 12, 1808)}px`;
+    screen.style.setProperty('--panel', `${wide}px`); screen.style.setProperty('--panel-x', `${left}px`);
+    side.style.width = `${panelWidth()}px`; side.style.left = `${left}px`; $('#music').style.opacity = side.style.opacity = clamp((wide - 170) / 150, 0, 1); if (S.split && S.music) layout();
   }
-  const s = T.soup.v; $('#soup').style.opacity = s; if (s > 0.002 && wide < 1915) sweep(reduced ? 0 : t, -wide / 900, WAITING[S.look]);
+  const s = T.soup.v; $('#soup').style.opacity = s;
+  if (s > 0.002 && wide < 1915) { const at = -wide / 900 + seam; sweep(reduced ? 0 : t, at, WAITING[S.look]); if (push) sweepBehind(reduced ? 0 : t, at + 7, WAITING[S.look]); }
   if (S.music) {
     const s = current(), n = S.look === 'night', ground = n ? [9, 15, 19] : [226, 231, 233], tone = [0, 0.3, 0.42, 0.5, 0.34], from = [2, 3, 3, 2, 4];
     air.forEach((c, i) => { const to = rgb(s[from[i]]); c.forEach((v, j) => { c[j] += (ground[j] + (to[j] - ground[j]) * tone[i] * (n ? 1 : 0.8) - v) * (1 - Math.exp(-dt * 4)); }); });
     aura(reduced ? 0 : t * 0.45, 3, air);
   }
-  if (S.play && !document.hidden) { song_ += dt / (current()[5] || 1e9); if (song_ >= 1) DO.change(() => { S.song = (S.song + 1) % items().length; }, 1); }
+  if (S.play && !document.hidden) { song_ += dt / (current()[5] || 1e9); if (song_ >= 1) DO.change(() => { S.song = nextSong(1); }, 1); }
   for (const e of $$('[data-time]')) e.style.transform = filled(song_);
   fanSpeed += ((S.oto ? 2 : S.fan) * 95 - fanSpeed) * (1 - Math.exp(-dt * 1.8));
   if (fanSpeed > 1 && !reduced) { fanAngle = (fanAngle + fanSpeed * dt) % 360; for (const e of $$('.page.now .fan')) e.style.rotate = `${fanAngle}deg`; }
@@ -592,7 +671,7 @@ setInterval(paint, 500);
 const opening = !reduced && !new URLSearchParams(location.search).has('still');
 followLook();
 if (!opening) { player.first(); screen.classList.remove('welcome'); }
-showConnection(); mood(); fit(); paint(); setGoal(0); $('#speedv').textContent = 0;
+showConnection(); paintAir(); mood(); fit(); paint(); setGoal(0); $('#speedv').textContent = 0;
 requestAnimationFrame(frame);
 window.ready = true;
 if (opening) welcome(true);

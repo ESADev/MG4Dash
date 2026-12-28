@@ -3,6 +3,12 @@
 export const FPS = 60, PARKED = ['home', 'climate', 'energy', 'vehicle', 'settings'], WELCOME_UI = { night: 3.35, day: 2.75 };
 const MOVE = 0.85, PACE = 1.7, SWIFT = 1.8;
 export const TURN = 1.4;
+/** Driving in the panel beside Android Auto: the same view from further away, so that the road fills any panel.
+ *  zoom: how much smaller the car is than in the full view. y: where it stands in the picture. */
+export const BESIDE = { zoom: 1.6, y: 310 };
+/** Each driving loop and the one of the other size, which shows the same moment. */
+export const TWIN = { drive: 'beside', beside: 'drive', fast: 'rush', rush: 'fast' };
+export const beside = (name) => /beside|rush/.test(name);
 // Each loop covers a whole number of wind cycles and wheel turns.
 const SLOW = 20, QUICK = 160 / 3, WIND_CYCLE = 144;
 const LAP = { drive: WIND_CYCLE, fast: WIND_CYCLE * 2 }, TAU = 2 * Math.PI;
@@ -34,6 +40,16 @@ export function clips(views, look) {
       const angle = wheel(m) + closeWheel(-departure) * (1 - e);
       return [mix(p, 'drive', e), driving(m, 0, e, angle)];
     });
+    if (p === 'home') {
+      add('home-beside', TURN, (t) => {
+        const u = t / TURN, e = ease(u), m = SLOW * TURN * way(u) - departure;
+        return [mix('home', 'beside', e), { ...driving(m, 0, e, wheel(m) + closeWheel(-departure) * (1 - e)), open: 1 }];
+      });
+      for (const [from, v] of [['beside', SLOW], ['rush', QUICK]]) add(`${from}-home`, TURN, (t) => {
+        const u = t / TURN, e = ease(u), m = v * TURN * (u - way(u));
+        return [mix('beside', 'home', e), { ...driving(m, from === 'rush' ? 1 : 0, 1 - e, wheel(m) + closeWheel(v * TURN / 2) * e), open: 1 }];
+      });
+    }
     for (const [from, v] of [['drive', SLOW], ['fast', QUICK]]) add(`${from}-${p}`, TURN, (t) => {
       const u = t / TURN, e = ease(u), m = v * TURN * (u - way(u));
       const angle = wheel(m) + closeWheel(v * TURN / 2) * e;
@@ -41,16 +57,18 @@ export function clips(views, look) {
     });
   }
   const gain = QUICK - SLOW;
-  add('drive-fast', PACE, (t) => {
-    const u = t / PACE, m = PACE * (SLOW * u + gain * way(u) - SLOW - gain / 2);
-    return [views.drive, driving(m, ease(u))];
-  });
-  add('fast-drive', PACE, (t) => {
-    const u = t / PACE, m = PACE * (QUICK * u - gain * way(u) - QUICK + gain / 2);
-    return [views.drive, driving(m, 1 - ease(u))];
-  });
-  for (const [name, v, fast] of [['drive', SLOW, 0], ['fast', QUICK, 1]]) {
-    add(name, LAP[name] / v, (t) => [views.drive, driving(v * t, fast)], { loop: true });
+  for (const [slow, quick, open] of [['drive', 'fast', 0], ['beside', 'rush', 1]]) {
+    add(`${slow}-${quick}`, PACE, (t) => {
+      const u = t / PACE, m = PACE * (SLOW * u + gain * way(u) - SLOW - gain / 2);
+      return [views[slow], { ...driving(m, ease(u)), open }];
+    });
+    add(`${quick}-${slow}`, PACE, (t) => {
+      const u = t / PACE, m = PACE * (QUICK * u - gain * way(u) - QUICK + gain / 2);
+      return [views[slow], { ...driving(m, 1 - ease(u)), open }];
+    });
+  }
+  for (const [name, v, fast, open] of [['drive', SLOW, 0, 0], ['fast', QUICK, 1, 0], ['beside', SLOW, 0, 1], ['rush', QUICK, 1, 1]]) {
+    add(name, LAP[fast ? 'fast' : 'drive'] / v, (t) => [views[open ? 'beside' : 'drive'], { ...driving(v * t, fast), open }], { loop: true });
   }
   // The charging pad lights the same parked poses, so the player can crossfade in place.
   for (const p of PARKED) add(`lit-${p}`, 4, (t) => [views[p], { night, lamp, phase: t / 4 }], { loop: true });
@@ -63,5 +81,9 @@ export function clips(views, look) {
   for (const [name, n] of [['lock', 1], ['unlock', 2]]) add(name, 0.45 * n + 0.05, (t) => [views.vehicle, { night, lamp: lamp + (2.4 - lamp) * (t < 0.45 * n ? Math.sin(Math.PI * t / 0.45) ** 2 : 0) }]);
   return list;
 }
-/** The clip that leads from one state towards another. */
-export const route = (at, to) => (to === 'fast' && at !== 'drive' ? 'drive' : to);
+/** The clip that leads from one state towards another. The two driving sizes meet in their loops, not here. */
+export const route = (at, to) => {
+  if (PARKED.includes(to)) return to;
+  if (!PARKED.includes(at)) return to;
+  return at === 'home' && beside(to) ? 'beside' : 'drive';
+};

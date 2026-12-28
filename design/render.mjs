@@ -8,7 +8,7 @@ const [quality = 'draft', only = ''] = process.argv.slice(2), wait = (ms) => new
 const chrome = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', began = Date.now();
 async function run(look, port) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'mg4-render-'));
-  const p = spawn(chrome, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--enable-gpu', '--use-angle=d3d11', '--no-first-run', `http://localhost:8792/render.html?look=${look}&quality=${quality}${only && `&only=${only}`}`]);
+  const p = spawn(chrome, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--enable-gpu', '--use-angle=d3d11', '--no-first-run', `http://localhost:8792/render.html?look=${look}&quality=${quality}${only && `&only=${only}`}`], { stdio: 'ignore' });
   try {
     let page; for (let i = 0; i < 80 && !page; i++) { await wait(250); page = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).then((l) => l.find((x) => x.url.includes('render.html'))).catch(() => null); }
     if (!page) throw new Error('Chrome did not start');
@@ -21,6 +21,7 @@ async function run(look, port) {
       if (Date.now() - shown > 10000) { shown = Date.now(); console.log(look, progress); }
     }
     console.log(look, 'done', Math.round((Date.now() - began) / 1000), 's');
+    ws.close();
   } finally { p.kill(); await wait(500); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {}); }
 }
 const results = await Promise.allSettled([run('night', 9351), run('day', 9352)]);

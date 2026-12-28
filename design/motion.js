@@ -44,7 +44,7 @@ export function soup(canvas, stops = [0, 0.25, 0.5, 0.75, 1]) {
       const f = noise(X + a * 2.4 + t * 0.1, Y + b * 2.4), q = noise(X * 1.7 + b * 1.6 + 80, Y * 1.7 - a * 1.6 + t * 0.15);
       const v = Math.min(0.999, Math.max(stops[0], (f * 0.75 + q * 0.45 - 0.2) * 1.25)); let i = 0; while (v >= stops[i + 1]) i++;
       const r = (v - stops[i]) / (stops[i + 1] - stops[i]);
-      let s = c.length > stops.length ? Math.min(1, Math.max(0, (q - 0.905) / 0.06)) : 0; s *= s * (3 - 2 * s);
+      let s = c.length > stops.length ? Math.min(1, Math.max(0, (q - 0.925) / 0.06)) : 0; s *= s * (3 - 2 * s);
       for (let k = 0; k < 3; k++) { const n = c[i][k] + (c[i + 1][k] - c[i][k]) * r; img.data[o + k] = s ? n + (c[stops.length][k] - n) * s : n; }
       img.data[o + 3] = 255;
     }
