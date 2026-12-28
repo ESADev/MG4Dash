@@ -5,7 +5,7 @@
 // ?look=night|day &quality=draft|final &only=home,drive (names to render again; all without it)
 import { createStage, POSES, ANCHORS } from './stage.js';
 import { clips, FPS, PARKED } from './clips.js';
-const q = new URLSearchParams(location.search), look = q.get('look') || 'night', final = q.get('quality') === 'final', fps = final ? FPS : 15, only = q.get('only')?.split(',');
+const q = new URLSearchParams(location.search), look = q.get('look') || 'night', final = q.get('quality') === 'final', only = q.get('only')?.split(',');
 const post = async (what, data, more = {}) => { const r = await fetch(`/render/${what}?${new URLSearchParams(more)}`, { method: 'POST', body: data }); if (!r.ok) throw new Error(`${what} ${await r.text()}`); };
 const make = (size, soft) => createStage(document.createElement('canvas'), { size, soft });
 try {
@@ -19,10 +19,12 @@ try {
     await post('still', full.pixels(), { name: `${p}-${look}`, size: full.size });
   }
   await post('anchors', JSON.stringify(anchors), { name: 'anchors' });
-  const list = clips(views, look).filter((c) => !only || only.includes(c.name.replace(`-${look}`, ''))), total = list.reduce((n, c) => n + Math.round(c.seconds * fps), 0);
+  // A driving loop is slowed down by the player, so its draft has more frames than the others
+  const rate = (c) => (final ? FPS : c.smooth ? 30 : 15);
+  const list = clips(views, look).filter((c) => !only || only.includes(c.name.replace(`-${look}`, ''))), total = list.reduce((n, c) => n + Math.round(c.seconds * rate(c)), 0);
   let done = 0;
   for (const c of list) {
-    const n = Math.round(c.seconds * fps), last = c.loop ? n : n - 1;
+    const fps = rate(c), n = Math.round(c.seconds * fps), last = c.loop ? n : n - 1;
     await post('start', '', { name: c.name, size: stage.size, fps, quality: final ? 'final' : 'draft' });
     // Ten frames to a parcel, sent while the next ones are drawn (fetch copies the parcel at once)
     const size = stage.pixels().length; let parcel = new Uint8Array(size * 10), k = 0, sent = null;

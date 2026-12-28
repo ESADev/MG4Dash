@@ -1,6 +1,6 @@
 // Plays the rendered clips into one canvas: a frame, a frozen frame to fade from, and a place on the screen.
 // The car's app does the same with a video decoder and one textured rectangle.
-import { PACE, PARKED, beside, route, turned } from './clips.js';
+import { ENTRY, GEARS, PARKED, beside, loopName, route, turned } from './clips.js';
 const VERT = 'attribute vec2 q; varying vec2 v; void main(){ v=q; gl_Position=vec4(q*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }';
 const FRAG = `precision highp float; varying vec2 v; uniform sampler2D now,was; uniform float fade; uniform vec3 place,placeWas;
   // Beyond the picture's upper and lower edge its last row goes on, more and more blurred
@@ -24,7 +24,7 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
   const get = async (name) => { const r = await fetch(`media/${name}`); if (!r.ok) throw new Error(`media/${name}`); const b = await r.blob(); onProgress(++got / list.length); return b; };
   await Promise.all(list.map(async (name) => files.set(name.replace(/\.\w+$/, name.endsWith('.webp') ? '.still' : ''), name.endsWith('.webp') ? await createImageBitmap(await get(name)) : URL.createObjectURL(await get(name)))));
   const video = () => Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' });
-  let front = video(), rear = video(), pace = 0, kmh = 30, wantKmh = 30;
+  let front = video(), rear = video(), pace = 0, kmh = ENTRY, wantKmh = ENTRY, gear = 0, lead = 0.1;
 
   /** Takes a new picture source; the one before stays as a frozen frame and fades out. */
   function take(next, seconds, isSmall = false) {
@@ -33,12 +33,12 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
   }
   const once = (e, name) => new Promise((r) => e.addEventListener(name, r, { once: true }));
   /** from: seconds, or with `part` a part of the clip's length. */
-  async function start(name, { loop = false, from = 0, part, seconds = 0.2 } = {}) {
+  async function start(name, { loop = false, from = 0, part, own = 0, seconds = 0.2 } = {}) {
     const v = rear, url = files.get(name); if (!url) throw new Error(name);
     if (v.src !== url) { v.src = url; await once(v, 'loadeddata'); }
     if (part !== undefined) from = part * v.duration;
-    // A driving loop runs with the car: the first one starts at the pace of the clip that led to it, then finds the car's
-    const own = loop && PACE[name.split('-')[0]]; if (own && !pace) kmh = own; pace = own || 0;
+    // own: the speed a driving loop was made for. The first one starts at the speed of the clip that led to it, then finds the car's
+    if (own && !pace) kmh = ENTRY; pace = own;
     v.loop = loop; v.playbackRate = rate * (pace ? kmh / pace : 1);
     if (Math.abs(v.currentTime - from) > 0.001) { v.currentTime = from; await once(v, 'seeked'); }
     await v.play(); rear = front; front = v; take(v, seconds, beside(name)); rear.pause();
@@ -49,15 +49,29 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
   // While the car charges, every parked pose has a lit loop in place of its still, and the moves between them are lit too.
   let at = 'home', want = 'home', busy = null, wantLook = look, lit = false, wantLit = false, queued = null;
   const parked = () => PARKED.includes(at);
-  const rest = async (seconds, from = 0) => {
-    if (parked() && !lit) still(`${at}-${look}`, seconds);
-    else await start(`${parked() ? 'lit-' : ''}${at}-${look}`, { loop: true, from, seconds });
+  /** The gear for the car's speed; the one in use stays until the speed is clearly past it. */
+  const rightGear = () => {
+    const all = GEARS[at], fits = (g) => wantKmh <= all[g] * 1.05 && (g === 0 || wantKmh > all[g - 1] * 0.95);
+    if (pace && all[gear] === pace && fits(gear)) return gear;
+    const g = all.findIndex((v) => wantKmh <= v); return g < 0 ? all.length - 1 : g;
+  };
+  const part = () => (front.currentTime / front.duration) % 1 || 0;
+  /** The driving loop for the state and the speed. Going on: from the moment the one before will show when this one is ready. */
+  const drive = async (seconds, going) => {
+    gear = rightGear(); const own = GEARS[at][gear], began = performance.now();
+    await start(`${loopName(at, gear)}-${look}`, { loop: true, own, seconds, part: going ? (part() + lead * front.playbackRate / front.duration) % 1 : 0 });
+    if (going) lead = Math.min(0.4, (performance.now() - began) / 1000);
+  };
+  const rest = async (seconds, going = false) => {
+    if (!parked()) await drive(seconds, going);
+    else if (!lit) still(`${at}-${look}`, seconds);
+    else await start(`lit-${at}-${look}`, { loop: true, part: going ? part() : 0, seconds });
   };
   /** Until the picture of that moment is on the screen: the clock of a video runs ahead when its decoder starts late. */
   const shown = (v, seconds) => new Promise((r) => { const see = (_, m) => { if (m?.mediaTime >= seconds) r(); else v.requestVideoFrameCallback(see); }; v.addEventListener('ended', r, { once: true }); see(); });
   /** A clip to its end, unless `stop` says to leave it. */
   const finish = (v, stop) => new Promise((r) => { const see = () => { if (v.ended || stop()) r(); else requestAnimationFrame(see); }; see(); });
-  const settled = () => at === want && look === wantLook && (lit === wantLit || !parked());
+  const settled = () => at === want && look === wantLook && (parked() ? lit === wantLit : rightGear() === gear);
   async function run() {
     if (busy) return; busy = {};
     try {
@@ -65,13 +79,13 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
         if (queued) { const name = queued; queued = null; if (at === 'vehicle' && want === at) { await finish(await start(`${name}-${look}`, { seconds: lit ? 0.15 : 0 }), () => want !== at); await rest(lit ? 0.3 : 0.1); } continue; }
         if (at === want) {
           // Another theme shows the same moment of the loop
-          const loops = !parked() || (lit && wantLit), from = loops ? front.currentTime % front.duration : 0;
-          look = wantLook; lit = wantLit; await rest(0.7, from); continue;
+          const going = !parked() || (lit && wantLit), shift = look === wantLook && !parked();
+          look = wantLook; lit = wantLit; await rest(shift ? 0.12 : 0.7, going); continue;
         }
         if (!parked() && !PARKED.includes(want)) {
           // Another speed, or Android Auto opened or closed on the way: the other loop goes on from the same moment
-          const part = front.currentTime / front.duration % 1, seconds = beside(at) === beside(want) ? 0.9 : 0.45;
-          at = want; await start(`${at}-${look}`, { loop: true, part, seconds }); continue;
+          const seconds = beside(at) === beside(want) ? 0.9 : 0.45;
+          at = want; await drive(seconds, true); continue;
         }
         lit = wantLit;
         let to = route(at, want), from = 0, seconds = parked() ? (lit ? 0.25 : 0.1) : 0.3;
@@ -107,6 +121,7 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
     /** Once per frame. placeOf(small): left, top and scale of the picture on the screen; small for the driving views of the panel. */
     draw(dt, placeOf) {
       const next = [...placeOf(small), ...placeOf(smallWas)], old = [...place, ...placeWas];
+      if (pace && !busy && !parked() && rightGear() !== gear) run().catch(console.error);
       if (pace) {
         kmh += (wantKmh - kmh) * (1 - Math.exp(-dt * rate * 4));
         // The decoder is only told of a change that can be seen

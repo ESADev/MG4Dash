@@ -31,7 +31,7 @@ async function render(req, url) {
     return done(p);
   }
   if (url.pathname === '/render/start') {
-    const p = spawn('ffmpeg', [...raw(url), '-r', url.searchParams.get('fps') === '15' ? '15' : '60', '-i', '-', '-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv',
+    const p = spawn('ffmpeg', [...raw(url), '-r', ['15', '30'].includes(url.searchParams.get('fps')) ? url.searchParams.get('fps') : '60', '-i', '-', '-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv',
       ...color, ...h264(url), file(`${name}.mp4`)], { stdio: ['pipe', 'ignore', 'inherit'] });
     runs.get(name)?.kill();
     runs.set(name, p);

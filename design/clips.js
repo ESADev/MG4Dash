@@ -8,12 +8,18 @@ export const TURN = 1.4;
 export const BESIDE = { zoom: 1.6, y: 310 };
 /** Where the car stands in the full driving view. */
 export const DRIVE_Y = 405;
-/** The speed in km/h at which a driving loop plays at its own pace. The player plays it faster or slower with the car,
- *  so 60 km/h runs exactly twice as fast as 30, in either loop. */
-export const PACE = { drive: 30, beside: 30, fast: 120, rush: 120 };
+/** The road runs with the car: 60 km/h passes exactly twice as fast as 30. A video played faster has to be decoded faster, and
+ *  the car's screen cannot, so every driving loop exists once per gear, with the frames of a faster drive already left out.
+ *  Each number is the speed in km/h at which that gear plays at its own rate; the player takes the gear just above the car's
+ *  speed and slows it down, so it never decodes more than about 60 frames a second. */
+const SLOWER = [40, 60, 90, 135], FASTER = [90, 135, 200];
+export const GEARS = { drive: SLOWER, beside: SLOWER, fast: FASTER, rush: FASTER };
+/** The speed at which the clips that lead into a driving loop end. */
+export const ENTRY = 30;
+export const loopName = (state, gear) => `${state}-gear-${'abcd'[gear]}`;
 export const beside = (name) => /beside|rush/.test(name);
-// Every loop covers the same lap, so the same part of each shows the same moment. Metres a second at the pace above.
-const SLOW = 5, QUICK = SLOW * PACE.fast / PACE.drive, TAU = 2 * Math.PI;
+// Every loop covers the same lap, so the same part of each shows the same moment. Metres a second for a speed in km/h: slower than life.
+const metres = (kmh) => kmh / 6, SLOW = metres(ENTRY), QUICK = metres(120), TAU = 2 * Math.PI;
 export const LAP = 72;
 /** One curve: at rest, gathers pace, at rest. And the way covered under it. */
 const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t ** 3 * (10 - 15 * t + 6 * t * t); };
@@ -59,9 +65,10 @@ export function clips(views, look) {
       return [mix('drive', p, e), { ...driving(m, from === 'fast' ? 1 : 0, 1 - e, angle), gates: 0 }];
     });
   }
-  for (const [name, v, fast, open] of [['drive', SLOW, 0, 0], ['fast', QUICK, 1, 0], ['beside', SLOW, 0, 1], ['rush', QUICK, 1, 1]]) {
-    add(name, LAP / v, (t) => [views[open ? 'beside' : 'drive'], { ...driving(v * t, fast), open }], { loop: true });
-  }
+  for (const [name, fast, open] of [['drive', 0, 0], ['fast', 1, 0], ['beside', 0, 1], ['rush', 1, 1]]) GEARS[name].forEach((kmh, gear) => {
+    const v = metres(kmh);
+    add(loopName(name, gear), LAP / v, (t) => [views[open ? 'beside' : 'drive'], { ...driving(v * t, fast), open }], { loop: true, smooth: true });
+  });
   // The charging pad lights the same parked poses, so the player can crossfade in place.
   for (const p of PARKED) add(`lit-${p}`, 4, (t) => [views[p], { night, lamp, phase: t / 4 }], { loop: true });
   const part = (t, a, b) => ease((t - a) / (b - a));
