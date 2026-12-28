@@ -44,6 +44,8 @@ export function clips(views, look) {
   for (const [name, v, fast] of [['drive', SLOW, 0], ['fast', QUICK, 1]]) {
     add(name, LAP[name] / v, (t) => [views.drive, driving(v * t, fast)], { loop: true });
   }
+  // The charging pad lights the same parked pose, so the player can crossfade in place.
+  add('charging', 4, (t) => [views.energy, { night, lamp, phase: t / 4 }], { loop: true });
   // Starting the car: dark, the lamps draw themselves, light travels over the body, one turn to the home view
   const part = (t, a, b) => ease((t - a) / (b - a));
   add('welcome', 4.9, (t) => [mix('front', 'home', part(t, 1.85, 4.45)), { night, lamp: part(t, 0.35, 0.5) * (night ? 1 : 1 - part(t, 4.4, 4.88)), run: part(t, 0.35, 1.5), light: part(t, 1.2, 3.5), turn: -2.4 * (1 - part(t, 1.2, 4.2)) }]);

@@ -313,8 +313,8 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     }` }));
   sky.renderOrder = -2;
   const ground = new THREE.Mesh(new THREE.CircleGeometry(178, 128), new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-    uniforms: { ...us, detail: val(groundDetail()) }, vertexShader: pos,
-    fragmentShader: shared + `uniform sampler2D detail;
+    uniforms: { ...us, detail: val(groundDetail()), phase: val(-1) }, vertexShader: pos,
+    fragmentShader: shared + `uniform sampler2D detail; uniform float phase;
     void main(){
       float r=length(p.xz);
       vec3 studio=mix(floorColor,horizon,smoothstep(3.,34.,r));
@@ -343,6 +343,19 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
         matte+=vec3(1.,.04,.025)*tail*tailLight*.125;
         color=mix(studio,matte,road);
         opacity=mix(opacity,1.,road);
+      }
+      if(phase>=0.){
+        // Overlapping pools of light fall away without a visible boundary.
+        float wave=pow(.5+.5*cos(6.283185*(p.z/5.-phase)),4.);
+        vec2 pool=p.xz*vec2(.80,.39);
+        vec2 front=(p.xz+vec2(.28,1.2))*vec2(1.1,.90);
+        vec2 rear=(p.xz-vec2(.18,1.32))*vec2(.98,.84);
+        float field=exp(-dot(pool,pool)*1.28);
+        float wash=exp(-dot(front,front))+exp(-dot(rear,rear));
+        float power=field*(.88+.92*wave)+wash*(.46+.48*wave);
+        vec3 green=mix(vec3(.008,.66,.27),vec3(.005,.89,.39),night);
+        color=mix(color,green,1.-exp(-power*mix(1.45,.86,night)));
+        color+=vec3(.04,.70,.30)*power*(.22+.21*wave);
       }
       gl_FragColor=vec4(color,opacity);
     }` }));
@@ -412,6 +425,12 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     vec3 tint=mix(vec3(.94,.055,.032),pearl,step(.5,s.y));
     gl_FragColor=vec4(tint*light,(core*.78+halo*.21)*outer*visibility*veil()*road*fast);
   `);
+  // Real light on the lower body and wheels, in the render only.
+  const padLights = [[-1.22,-1.35],[-1.22,.2],[-1.22,1.65],[0,2.46],[1.22,.55]].map(([x,z]) => {
+    const led = new THREE.PointLight(0x12ff94, 0, 1.8, 1.5);
+    led.position.set(x, .06, z);
+    return led;
+  });
   const key = new THREE.DirectionalLight(0xfff4e4, 1); key.position.set(-6, 8, -4); scene.add(key);
 
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: big.texture }, fade: { value: 1 } },
@@ -443,7 +462,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   }
   const tint = (into, a, b, n, light) => into.set(a).lerp(new THREE.Color(b), n).multiplyScalar(light), lerp = THREE.MathUtils.lerp;
   /** cam: from resolve(). night, road, fast: 0..1. turn: angle of the lights around the car. */
-  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, mid = 960, half = 460 } = {}) {
+  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, phase = -1, mid = 960, half = 460 } = {}) {
     const D = LOOK.day, N = LOOK.night;
     aim(cam);
     tint(u.zenith.value, D.zenith, N.zenith, night, light); tint(u.horizon.value, D.horizon, N.horizon, night, light); tint(u.floor.value, D.floor, N.floor, night, light);
@@ -457,6 +476,15 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     mats.park.emissiveIntensity = lamp * 2.6; mats.park.userData.run.value = run;
     const red = lamp * 1.5; mats.tail.emissiveIntensity = red; u.tail.value = red * light * 0.3;
     for (const m of wheels) m.rotation.x = angle;
+    ground.material.uniforms.phase.value = phase;
+    if (phase >= 0 || padLights[0].parent) {
+      for (const led of padLights) {
+        if (phase < 0) { led.removeFromParent(); continue; }
+        if (!led.parent) scene.add(led);
+        const wave = (.5 + .5 * Math.cos(2 * Math.PI * (led.position.z / 5 - phase))) ** 4;
+        led.intensity = lerp(2.4, 1.45, night) * (.42 + .58 * wave);
+      }
+    }
     wind.visible = road > 0.45;
     corners.visible = road * fast > 0.001;
     renderer.setRenderTarget(big); renderer.render(scene, camera);

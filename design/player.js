@@ -38,6 +38,8 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
   }
   const still = (name, seconds) => { front.pause(); take(files.get(`${name}.still`), seconds); };
 
+  // The lit charging loop shares the energy camera and all of its transitions.
+  const pose = (name) => name === 'charging' ? 'energy' : name;
   let at = 'home', want = 'home', busy = null, wantLook = look, queued = null;
   const rest = async (seconds) => { if (PARKED.includes(at)) still(`${at}-${look}`, seconds); else await start(`${at}-${look}`, { loop: true, seconds }); };
   /** A clip to its end, unless `stop` says to leave it. */
@@ -48,15 +50,22 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
       while (at !== want || look !== wantLook || queued) {
         if (queued) { const name = queued; queued = null; if (at === 'vehicle' && want === at) { await finish(await start(`${name}-${look}`, { seconds: 0 }), () => want !== at); await rest(0.1); } continue; }
         if (at === want) { const t = front.currentTime; look = wantLook; if (PARKED.includes(at)) still(`${at}-${look}`, 0.7); else await start(`${at}-${look}`, { loop: true, from: t % front.duration, seconds: 0.7 }); continue; }
-        let to = route(at, want), from = 0, seconds = PARKED.includes(at) ? 0.1 : 0.3;
+        if (pose(at) === pose(want)) {
+          at = want;
+          await rest(0.65);
+          continue;
+        }
+        let to = route(pose(at), pose(want)), from = 0, seconds = PARKED.includes(at) ? 0.1 : 0.3;
+        at = pose(at);
         for (;;) {
           const v = await start(`${at}-${to}-${look}`, { from, seconds }), pair = PARKED.includes(at) && PARKED.includes(to);
           // Turned back on the way: the reversed clip takes over at the same picture
-          await finish(v, () => { v.playbackRate = rate * (route(at, want) === to || want === to ? 1 : 1.7); return pair && want === at && v.currentTime < v.duration - 0.1; });
-          if (pair && want === at && !v.ended) { from = Math.max(0, v.duration - v.currentTime - 1 / 60); [at, to] = [to, at]; seconds = 0; continue; }
+          await finish(v, () => { v.playbackRate = rate * (route(at, pose(want)) === to || pose(want) === to ? 1 : 1.7); return pair && pose(want) === at && v.currentTime < v.duration - 0.1; });
+          if (pair && pose(want) === at && !v.ended) { from = Math.max(0, v.duration - v.currentTime - 1 / 60); [at, to] = [to, at]; seconds = 0; continue; }
           break;
         }
-        at = to; if (at === want || route(at, want) === at) await rest(PARKED.includes(at) ? 0.15 : 0); 
+        at = to;
+        if (at === want) await rest(PARKED.includes(at) ? 0.15 : 0);
       }
     } finally { busy = null; }
     if (at !== want || look !== wantLook) run();

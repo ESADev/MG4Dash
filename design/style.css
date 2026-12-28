@@ -3,7 +3,7 @@
 /* 1920 x 720, the head unit's own pixels (density 1): every size here is the size in the car. */
 #screen{--ink:#f1f4f5;--soft:#a9b4ba;--line:#ffffff24;--fill:#1d2327;--fill2:#2a3237;--on:#eef2f3;--on-ink:#14181a;--heat:#ff9a5c;--cool:#6cc4ff;--good:#5fd49a;--bad:#ff6b5e;--ground:#0b1114;--shade:#050b0f;--wash:#4c2b2b;--wash-ink:#ffc1b6;--land:#1f262b;--road:#37424a;--sea:#15303f;--park:#223a2e;
   --out:cubic-bezier(.16,1,.3,1);--move:cubic-bezier(.65,0,.2,1);
-  position:relative;width:1920px;height:720px;overflow:hidden;background:var(--ground);color:var(--ink);font:500 24px/1.2 Barlow,sans-serif;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;transition:--ink .7s,--soft .7s,--line .7s,--fill .7s,--fill2 .7s,--on .7s,--on-ink .7s,--heat .7s,--cool .7s,--good .7s,--bad .7s,--ground .7s,--wash .7s,--wash-ink .7s,--land .7s,--road .7s,--sea .7s,--park .7s,--c1 .7s,--c2 .7s,--c3 .7s,--shade .7s}
+  position:relative;width:1920px;height:720px;overflow:clip;background:var(--ground);color:var(--ink);font:500 24px/1.2 Barlow,sans-serif;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;transition:--ink .7s,--soft .7s,--line .7s,--fill .7s,--fill2 .7s,--on .7s,--on-ink .7s,--heat .7s,--cool .7s,--good .7s,--bad .7s,--ground .7s,--wash .7s,--wash-ink .7s,--land .7s,--road .7s,--sea .7s,--park .7s,--c1 .7s,--c2 .7s,--c3 .7s,--shade .7s}
 [data-look=day] #screen{--ink:#16191b;--soft:#4b555b;--line:#0000001f;--fill:#f7f9f9;--fill2:#dde3e5;--on:#1b1f22;--on-ink:#f5f7f7;--heat:#b84a0b;--cool:#0b67a8;--good:#13724a;--bad:#b3261e;--ground:#d9dfe1;--shade:#dfe5e7;--wash:#f4cdc6;--wash-ink:#8a2519;--land:#e9ebe6;--road:#ffffff;--sea:#a9cfe2;--park:#c9e0bf}
 #screen *{box-sizing:border-box}
 /* The 80px seat key in the original layout sets the new 1.25× minimum.
@@ -21,7 +21,7 @@
 @property --alpha{syntax:'<number>';inherits:true;initial-value:.48}
 #shade{position:absolute;inset:0;pointer-events:none;transition:--alpha .85s var(--move);--left:620px;--right:580px;--bottom:220px;--alpha:.48}
 [data-page=climate] #shade{--left:220px;--right:1100px;--bottom:0px;--alpha:.66}
-[data-page=energy] #shade{--left:248px;--right:854px;--bottom:0px;--alpha:.58}
+[data-page=energy] #shade{--left:248px;--right:910px;--bottom:0px;--alpha:.58}
 [data-page=vehicle] #shade{--left:570px;--right:1070px;--bottom:116px;--alpha:.68}
 [data-page=settings] #shade{--left:210px;--right:966px;--bottom:0px;--alpha:.64}
 [data-drive] #shade{--alpha:.8}
@@ -119,10 +119,6 @@ h2{margin:0;font-size:34px;font-weight:600}
 .auto small{font-size:22px;opacity:.78}
 #screen button:disabled{cursor:default;opacity:.5}
 #screen .auto:disabled{opacity:1}
-.phone-status .i{transition:opacity .32s,translate .48s var(--out)}
-.phone-status .i:last-child{position:absolute;right:0;opacity:0;translate:0 8px}
-[data-offline] .phone-status .i:not(:last-child){opacity:0;translate:0 -8px}
-[data-offline] .phone-status .i:last-child{opacity:1;translate:0 0}
 .temp{font-size:56px;font-weight:500;width:140px;text-align:center}
 
 /* Individual tyre readings and auxiliary battery */
@@ -140,8 +136,27 @@ h2{margin:0;font-size:34px;font-weight:600}
 .aux .soft{gap:10px}
 .aux b{font-weight:600;font-size:34px}
 
-/* History */
-.chart{display:flex;align-items:flex-end;gap:7px;height:132px;border-bottom:2px solid var(--line)}
+/* Energy */
+.energy-head,.history{display:flex;align-items:center;justify-content:space-between}
+.energy-head>div:last-child{text-align:right}
+.energy-head b{display:block;font-size:42px;font-weight:500;margin-bottom:6px}
+.energy-head+.bar{height:14px;margin-top:20px;border-radius:7px}
+.energy-row,#amp-options{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.energy-row button{transition:opacity .25s,color .3s,background-color .3s}
+#screen .energy-row button:disabled{opacity:.57}
+#screen .energy-row [data-a=startCharge]:enabled{background:var(--good)!important;color:var(--ground)}
+.amp-picker{position:relative}
+.amp-picker>button{width:100%;padding:0 24px 0 32px!important;gap:12px}
+.amp-picker b{margin-left:auto;font-weight:600}
+.amp-picker .i{transition:rotate .4s var(--out)}
+.amp-picker [aria-expanded=true] .i{rotate:180deg}
+#amp-options{position:absolute;top:112px;left:0;width:100%;padding:12px;gap:12px;background:var(--fill2);box-shadow:0 14px 40px #0005;border-radius:28px;transform-origin:50% 0;transition:opacity .2s,transform .32s var(--out)}
+#amp-options[inert]{opacity:0;pointer-events:none;transform:translateY(-10px) scale(.95)}
+#amp-options button{padding:0 10px!important}
+.history{gap:28px}
+.history b{display:block;font-size:28px;margin-top:4px;font-weight:500}
+
+.chart{display:flex;align-items:flex-end;flex:1;gap:7px;height:66px;border-bottom:2px solid var(--line)}
 .chart i{flex:1;background:var(--soft);opacity:.55;border-radius:4px 4px 0 0;transform-origin:0 100%;transform:scaleY(0);transition:transform .8s var(--out) calc(.4s + var(--k)*22ms)}
 .chart i.hi{background:var(--heat);opacity:1}.now .chart i{transform:none}
 
@@ -244,6 +259,12 @@ h2{margin:0;font-size:34px;font-weight:600}
 #apps .grid button>span:first-child{width:104px;height:104px;border-radius:30px;background:var(--fill);display:grid;place-items:center;transition:scale .35s var(--out)}
 #apps .grid .i{width:46px;height:46px}
 #apps .grid button:active>span:first-child{scale:.88}
+/* Stand-in for the system launcher's activity, with a direct return path. */
+#stock{position:absolute;inset:0;display:grid;place-items:center;background:var(--ground);visibility:hidden;opacity:0;transform:scale(1.05);transition:opacity .3s,transform .45s var(--out),visibility 0s .45s}
+[data-stock] #stock{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.stock-preview{display:grid;justify-items:center;gap:18px}
+.stock-preview h2{font-size:44px}
+.stock-preview .key{margin-top:24px!important;padding:0 38px!important}
 #toast{position:absolute;left:50%;bottom:36px;padding:20px 32px;border-radius:22px;background:var(--on);color:var(--on-ink);opacity:0;transform:translate(-50%,24px);transition:opacity .25s,transform .5s var(--out);pointer-events:none}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #screen.welcome #ui{opacity:0}#ui{transition:opacity .6s}
