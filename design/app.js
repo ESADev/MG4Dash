@@ -1,6 +1,6 @@
 // The launcher's interface over the rendered car. Car values are samples.
 import { createPlayer } from './player.js';
-import { WELCOME_UI, TURN, BESIDE } from './clips.js';
+import { WELCOME_UI, TURN, BESIDE, DRIVE_Y } from './clips.js';
 import { tap } from './sound.js';
 import { Track, soup, WAITING, WAITING_STOPS } from './motion.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -89,13 +89,13 @@ $('#ui').innerHTML = `
      <div class="row" style="margin:26px 0 14px;justify-content:space-between"><span data-v="soc"></span><div class="swap end"><span class="soft" data-only="park charge" data-v="avg"></span><span class="soft" data-only="drive" data-v="range2"></span></div></div><div class="bar"><i data-soc></i></div>`)}
   ${at(1440, 36, 432, 2, `<button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button>`)}
   ${at(1440, 172, 432, 3, `<div class="player"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}<span class="from" data-from></span></button><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
-  ${at(168, 584, 1000, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 7, 1)}</div></div>`)}
+  ${at(168, 584, 1000, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 11, 1)}</div></div>`)}
   ${at(1440, 584, 432, 5, `<div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
 </section>
 <section class="page" data-page="climate" style="--from:60px">
   ${at(944, 32, 928, 0, `<div class="row" style="justify-content:space-between"><h2>Klima</h2><span class="soft">Dışarısı 9°, içerisi 18°</span></div>`)}
   ${at(944, 92, 928, 1, `<div class="row" style="justify-content:space-between"><button class="round" style="width:112px;height:112px" aria-label="Isıyı azalt" data-a="temp:-1">${ic('minus', 48)}</button><div class="big" style="font-size:130px"><span data-v="temp"></span></div><button class="round" style="width:112px;height:112px" aria-label="Isıyı artır" data-a="temp:1">${ic('plus', 48)}</button></div>`)}
-  ${at(944, 232, 928, 2, slide('fan', 'fan', 'Fan', 0, 7, 1))}
+  ${at(944, 232, 928, 2, slide('fan', 'fan', 'Fan', 0, 11, 1))}
   ${at(944, 352, 928, 3, `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<button class="key air" data-a="air"></button>${key('arka', 'heater', 'Arka cam')}${key('cam', 'wind', 'Ön cam')}${key('yuz', 'arrow-up-right', 'Yüz')}${key('ayak', 'footprints', 'Ayak')}${warmKey('dir', HELM, 'Direksiyon', 'Direksiyon ısıtma')}</div>`)}
   ${at(944, 584, 928, 4, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${warmKey('kd', SEAT, 'Sürücü', 'Sürücü koltuğu ısıtma', 3)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), 'Yolcu', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
 </section>
@@ -195,7 +195,7 @@ const V = { date: () => new Date().toLocaleDateString('tr-TR', { day: 'numeric',
   }, kw: () => (charging() ? `${tr(acPower[S.current])} kW` : '') };
 /** A fill slides in under its rounded frame. Scaling it would squeeze its round end. */
 const filled = (part) => `translateX(${(part - 1) * 100}%)`;
-const RANGE = { fan: [0, 7], limit: [40, 100], fastAt: [60, 160] };
+const RANGE = { fan: [0, 11], limit: [40, 100], fastAt: [60, 160] };
 const number = (t) => parseFloat(t.replace(/[^\d,]/g, '').replace(',', '.'));
 /** Only the characters that change move: upwards when the value grows, downwards when it falls. */
 function roll(e, text) {
@@ -339,7 +339,7 @@ function place(small) {
   const width = panelWidth(), w = Math.min(1.15, width / PANEL), b = T.beside.v, r = T.road.v, mix = (from, to, e) => from + (to - from) * e;
   const compact = T.compact.v, inPanel = (0.60 * w * (1 - r) + 0.63 * w ** 0.6 * r) * (1 - 0.26 * compact * (1 - r));
   // The car's middle and size first: both driving views show it at the same place, so one can fade into the other
-  const full = 325 + 22 * r, x = mix(960, panelLeft() + width / 2, b), y = mix(full, 218 - 33 * compact, b), size = mix(1, inPanel, b);
+  const full = mix(325, DRIVE_Y, r), x = mix(960, panelLeft() + width / 2, b), y = mix(full, 218 - 33 * compact, b), size = mix(1, inPanel, b);
   const s = small ? size * mix(1, BESIDE.zoom, r) : size;
   return [x - 960 * s, y - (small ? mix(325, BESIDE.y, r) : full) * s, s];
 }
@@ -527,10 +527,11 @@ function setConnection(connected) {
   paint();
 }
 
-// ── Driving. Two scenes at their own fixed pace: the speed only chooses between them ─
+// ── Driving. The scene runs with the car; above a speed it becomes the fast one ─
 function pace() {
   const now = performance.now(), v = S.speed, fast = v > S.fastAt || (S.fast && v > S.fastAt - 5);
   if (v > 3) stood = now;
+  player.drive(v);
   // A stop at the lights does not send the camera round at once
   const moving = v > 8 || (S.moving && S.car === 'drive' && now - stood < 800 / rate);
   if (fast === S.fast && moving === S.moving) return;
@@ -599,7 +600,7 @@ function frame(now) {
   }
   if (S.play && !document.hidden) { song_ += dt / (current()[5] || 1e9); if (song_ >= 1) DO.change(() => { S.song = nextSong(1); }, 1); }
   for (const e of $$('[data-time]')) e.style.transform = filled(song_);
-  fanSpeed += ((S.oto ? 2 : S.fan) * 95 - fanSpeed) * (1 - Math.exp(-dt * 1.8));
+  fanSpeed += ((S.oto ? 2 : S.fan * 7 / 11) * 95 - fanSpeed) * (1 - Math.exp(-dt * 1.8));
   if (fanSpeed > 1 && !reduced) { fanAngle = (fanAngle + fanSpeed * dt) % 360; for (const e of $$('.page.now .fan')) e.style.rotate = `${fanAngle}deg`; }
   overlay(now);
 }

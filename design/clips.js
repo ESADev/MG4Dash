@@ -1,17 +1,20 @@
 // Every clip the launcher plays. The preview, the draft render and the final render all use this one list,
 // so a better render replaces the files and changes nothing else.
 export const FPS = 60, PARKED = ['home', 'climate', 'energy', 'vehicle', 'settings'], WELCOME_UI = { night: 3.35, day: 2.75 };
-const MOVE = 0.85, PACE = 1.7, SWIFT = 1.8;
+const MOVE = 0.85, SWIFT = 1.8;
 export const TURN = 1.4;
 /** Driving in the panel beside Android Auto: the same view from further away, so that the road fills any panel.
  *  zoom: how much smaller the car is than in the full view. y: where it stands in the picture. */
 export const BESIDE = { zoom: 1.6, y: 310 };
-/** Each driving loop and the one of the other size, which shows the same moment. */
-export const TWIN = { drive: 'beside', beside: 'drive', fast: 'rush', rush: 'fast' };
+/** Where the car stands in the full driving view. */
+export const DRIVE_Y = 405;
+/** The speed in km/h at which a driving loop plays at its own pace. The player plays it faster or slower with the car,
+ *  so 60 km/h runs exactly twice as fast as 30, in either loop. */
+export const PACE = { drive: 30, beside: 30, fast: 120, rush: 120 };
 export const beside = (name) => /beside|rush/.test(name);
-// Each loop covers a whole number of wind cycles and wheel turns.
-const SLOW = 20, QUICK = 160 / 3, WIND_CYCLE = 144;
-const LAP = { drive: WIND_CYCLE, fast: WIND_CYCLE * 2 }, TAU = 2 * Math.PI;
+// Every loop covers the same lap, so the same part of each shows the same moment. Metres a second at the pace above.
+const SLOW = 5, QUICK = SLOW * PACE.fast / PACE.drive, TAU = 2 * Math.PI;
+export const LAP = 72;
 /** One curve: at rest, gathers pace, at rest. And the way covered under it. */
 const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t ** 3 * (10 - 15 * t + 6 * t * t); };
 const way = (t) => t ** 4 * (2.5 - 3 * t + t * t);
@@ -19,8 +22,8 @@ const way = (t) => t ** 4 * (2.5 - 3 * t + t * t);
 const swift = (t) => ease(1 - (1 - t) ** SWIFT);
 /** The second of the opposite clip that shows the same picture. */
 export const turned = (seconds) => MOVE * (1 - (1 - (1 - seconds / MOVE) ** SWIFT) ** (1 / SWIFT));
-// 64 revolutions per wind cycle gives the tyre a radius of about 36 cm.
-const wheel = (m) => -m * 64 * TAU / WIND_CYCLE;
+// 32 revolutions per lap give the tyre a radius of about 36 cm.
+const wheel = (m) => -m * 32 * TAU / LAP;
 const closeWheel = (m) => Math.round(wheel(m) / TAU) * TAU - wheel(m);
 
 /** views: camera per pose, from the stage. Each clip: name, seconds, at(seconds) giving [camera, options]. */
@@ -38,37 +41,26 @@ export function clips(views, look) {
     add(`${p}-drive`, TURN, (t) => {
       const u = t / TURN, e = ease(u), m = SLOW * TURN * way(u) - departure;
       const angle = wheel(m) + closeWheel(-departure) * (1 - e);
-      return [mix(p, 'drive', e), driving(m, 0, e, angle)];
+      return [mix(p, 'drive', e), { ...driving(m, 0, e, angle), gates: e }];
     });
     if (p === 'home') {
       add('home-beside', TURN, (t) => {
         const u = t / TURN, e = ease(u), m = SLOW * TURN * way(u) - departure;
-        return [mix('home', 'beside', e), { ...driving(m, 0, e, wheel(m) + closeWheel(-departure) * (1 - e)), open: 1 }];
+        return [mix('home', 'beside', e), { ...driving(m, 0, e, wheel(m) + closeWheel(-departure) * (1 - e)), open: 1, gates: e }];
       });
       for (const [from, v] of [['beside', SLOW], ['rush', QUICK]]) add(`${from}-home`, TURN, (t) => {
         const u = t / TURN, e = ease(u), m = v * TURN * (u - way(u));
-        return [mix('beside', 'home', e), { ...driving(m, from === 'rush' ? 1 : 0, 1 - e, wheel(m) + closeWheel(v * TURN / 2) * e), open: 1 }];
+        return [mix('beside', 'home', e), { ...driving(m, from === 'rush' ? 1 : 0, 1 - e, wheel(m) + closeWheel(v * TURN / 2) * e), open: 1, gates: 0 }];
       });
     }
     for (const [from, v] of [['drive', SLOW], ['fast', QUICK]]) add(`${from}-${p}`, TURN, (t) => {
       const u = t / TURN, e = ease(u), m = v * TURN * (u - way(u));
       const angle = wheel(m) + closeWheel(v * TURN / 2) * e;
-      return [mix('drive', p, e), driving(m, from === 'fast' ? 1 : 0, 1 - e, angle)];
-    });
-  }
-  const gain = QUICK - SLOW;
-  for (const [slow, quick, open] of [['drive', 'fast', 0], ['beside', 'rush', 1]]) {
-    add(`${slow}-${quick}`, PACE, (t) => {
-      const u = t / PACE, m = PACE * (SLOW * u + gain * way(u) - SLOW - gain / 2);
-      return [views[slow], { ...driving(m, ease(u)), open }];
-    });
-    add(`${quick}-${slow}`, PACE, (t) => {
-      const u = t / PACE, m = PACE * (QUICK * u - gain * way(u) - QUICK + gain / 2);
-      return [views[slow], { ...driving(m, 1 - ease(u)), open }];
+      return [mix('drive', p, e), { ...driving(m, from === 'fast' ? 1 : 0, 1 - e, angle), gates: 0 }];
     });
   }
   for (const [name, v, fast, open] of [['drive', SLOW, 0, 0], ['fast', QUICK, 1, 0], ['beside', SLOW, 0, 1], ['rush', QUICK, 1, 1]]) {
-    add(name, LAP[fast ? 'fast' : 'drive'] / v, (t) => [views[open ? 'beside' : 'drive'], { ...driving(v * t, fast), open }], { loop: true });
+    add(name, LAP / v, (t) => [views[open ? 'beside' : 'drive'], { ...driving(v * t, fast), open }], { loop: true });
   }
   // The charging pad lights the same parked poses, so the player can crossfade in place.
   for (const p of PARKED) add(`lit-${p}`, 4, (t) => [views[p], { night, lamp, phase: t / 4 }], { loop: true });
@@ -81,7 +73,7 @@ export function clips(views, look) {
   for (const [name, n] of [['lock', 1], ['unlock', 2]]) add(name, 0.45 * n + 0.05, (t) => [views.vehicle, { night, lamp: lamp + (2.4 - lamp) * (t < 0.45 * n ? Math.sin(Math.PI * t / 0.45) ** 2 : 0) }]);
   return list;
 }
-/** The clip that leads from one state towards another. The two driving sizes meet in their loops, not here. */
+/** The clip that leads from one state towards another. The driving loops meet in place, not here. */
 export const route = (at, to) => {
   if (PARKED.includes(to)) return to;
   if (!PARKED.includes(at)) return to;
