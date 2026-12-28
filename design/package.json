@@ -1,0 +1,1 @@
+{"name":"mg4-launcher-design","private":true,"type":"module","scripts":{"start":"node server.mjs"},"dependencies":{"@fontsource/barlow":"^6.0.1","@fontsource/chakra-petch":"^6.0.1","lucide-static":"^1.96.0","three":"^0.180.0"}}

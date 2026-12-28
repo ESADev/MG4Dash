@@ -1,0 +1,391 @@
+// The launcher's interface over the rendered car. Car values are samples.
+import { createPlayer } from './player.js';
+import { WELCOME_UI } from './clips.js';
+import { Track, soup, WAITING } from './motion.js';
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const screen = $('#screen'), root = document.documentElement;
+const ic = (n, size, more = '') => `<span class="i ${more}" style="--i:url(node_modules/lucide-static/icons/${n}.svg)${size ? `;width:${size}px;height:${size}px` : ''}"></span>`;
+const svg = (cls, body) => `<svg class="s ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+// Icons with moving parts
+const waves = '<g class="waves"><path d="M15.5 4c-1 1 1 2 0 3s1 2 0 3"/><path d="M19.5 4c-1 1 1 2 0 3s1 2 0 3"/></g>';
+const SEAT = svg('seat', `<path d="M5.6 3.2c1.3-.5 2.7.2 3 1.500l1.9 8.300h5.800a2.2 2.2 0 0 1 2.2 2.200v1.800H9.200a3 3 0 0 1-2.9-2.300L4.3 5.600c-.2-1 .3-2 1.3-2.400Z"/><path d="M10 17v3.500M17 17v3.5"/>${waves}`);
+const HELM = svg('helm', '<circle cx="12" cy="12" r="9"/><path d="M3.4 10.500c5-1.7 12.2-1.7 17.2 0M9.5 14.5 7.3 19.600M14.5 14.500l2.2 5.1"/><path d="M9 10.200v2.300a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-2.3"/>');
+const PLAY = svg('pp', '<path class="a"/><path class="b"/>');
+const LOCK = svg('lock', '<path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="3" y="11" width="18" height="11" rx="2"/>');
+const tr = (n, d = 1) => n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const key = (id, icon, text, more = '') => `<button class="key" data-t="${id}" ${more}>${icon ? (icon[0] === '<' ? icon : ic(icon)) : ''}${text}</button>`;
+const warmKey = (id, icon, text, name, levels) => `<button class="key warm" data-t="${id}" aria-label="${name}">${icon}${text}${levels ? `<span class="dots" data-level="${id}">${'<i></i>'.repeat(levels)}</span>` : ''}</button>`;
+const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:${y}px;${w ? `width:${w}px;` : ''}--n:${n};${more}">${html}</div>`;
+const S = { page: 'home', apps: false, split: false, look: 'night', car: 'park', temp: 21.5, fan: 3, play: true, limit: 80, mode: 'Normal', regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
+  fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
+  ac: true, oto: true, ic: false, arka: false, kd: 1, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, yuz: true, ayak: false, cam: false };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let rate = 1;
+/** A small movement on one element; `scale`, `rotate` and `translate` leave its own transform alone. */
+const anim = (e, frames, ms, easing = 'cubic-bezier(.16,1,.3,1)', more) => { if (!e || reduced) return null; const a = e.animate(frames, { duration: ms, easing, ...more }); a.playbackRate = rate; return a; };
+
+// ── Pages ────────────────────────────────────────────────────────────────────
+// Title, artist, two colours and a light of the cover, seconds. A station has no length.
+const SOURCES = {
+  bt: { name: 'Bluetooth', icon: 'bluetooth', from: 'Telefondan çalıyor', items: [['Gün Batımı', 'Sahil Yolu', '#d8553a', '#7d2350', '#f3b25c', 214], ['Gece Hattı', 'Kuzey Işığı', '#2b6f8f', '#1c2c5e', '#9fe0d2', 187], ['Uzun Yol', 'Dört Mevsim', '#6b7f3a', '#234a3c', '#f0d77a', 243], ['Eski Liman', 'Sahil Yolu', '#8a5a44', '#3b2a3f', '#e9c7a0', 201], ['İlk Kar', 'Kuzey Işığı', '#7f95ab', '#33456b', '#eef3f6', 176]] },
+  aa: { name: 'Android Auto', icon: 'navigation', from: 'Android Auto uygulamasından çalıyor', items: [['Yarım Kalan', 'Ada Vapuru', '#a8476f', '#3d2560', '#ffb38a', 198], ['Rüzgâr Payı', 'Ada Vapuru', '#2f8a7a', '#173f55', '#d7ec9a', 225], ['Akşamüstü', 'Mavi Oda', '#c9803a', '#6a2f3c', '#ffe1a6', 233]] },
+  usb: { name: 'USB', icon: 'usb', from: 'USB bellekten çalıyor', items: [['Şehir Uyurken', 'Mavi Oda', '#4a5fa8', '#241f4d', '#f2a0b5', 262], ['Son Durak', 'Dört Mevsim', '#b34b3c', '#40202f', '#f6c56b', 219], ['Yayla', 'Taş Köprü', '#4f8f56', '#1f4640', '#e6eea2', 205], ['Dönüş', 'Taş Köprü', '#8c6bb0', '#36285a', '#f0c4de', 190]] },
+  radio: { name: 'Radyo', icon: 'radio', from: 'Canlı yayın', items: [['Şehir FM', '94,3 MHz', '#c4513f', '#51222f', '#ffd08a'], ['Kıyı Radyo', '98,8 MHz', '#2e7f9c', '#17375a', '#bfe9e4'], ['Gece Caz', '101,6 MHz', '#8d6a35', '#3b2a35', '#f4d89a'], ['Haber 24', '105,2 MHz', '#5e7486', '#28384a', '#e4ecf0']] },
+};
+const items = () => SOURCES[S.src].items, current = () => items()[S.song];
+const RAIL = [['home', 'house', 'Ana ekran'], ['climate', 'fan', 'Klima'], ['energy', 'zap', 'Enerji'], ['vehicle', 'car', 'Araç'], ['phone', 'phone', 'Telefon'], ['apps', 'layout-grid', 'Uygulamalar']];
+const play = `<button class="round" aria-label="Oynat ya da duraklat" data-a="play">${PLAY}</button>`;
+const skip = (d) => `<button class="round" aria-label="${d < 0 ? 'Önceki' : 'Sonraki'}" data-a="skip:${d}">${ic(d < 0 ? 'skip-back' : 'skip-forward')}</button>`;
+const song = '<div class="title"><b data-song="0"></b><span class="soft" data-song="1"></span></div>';
+const heat = `<div class="row heat"><button class="round" aria-label="Isıyı azalt" data-a="temp:-0.5">${ic('minus')}</button><span class="temp" data-v="temp"></span><button class="round" aria-label="Isıyı artır" data-a="temp:0.5">${ic('plus')}</button></div>`;
+const seg = (id, list) => `<div class="seg" data-seg="${id}"><i style="width:calc((100% - 12px)/${list.length})"></i>${list.map((t) => `<button data-a="${id}:${t}">${t}</button>`).join('')}</div>`;
+const slide = (id, icon, text, min, max, step) => `<label class="slide"><i data-fill="${id}"></i><span>${ic(icon, 0, id === 'fan' ? 'fan' : '')}${text}<b data-v="${id}"></b></span><input type="range" aria-label="${text}" data-r="${id}" min="${min}" max="${max}" step="${step}"></label>`;
+const bars = [14, 15, 13, 12, 16, 19, 22, 18, 15, 13, 12, 11, 13, 14, 16, 15, 17, 21, 24, 19, 15, 13, 12, 14, 13];
+
+$('#ui').innerHTML = `
+<nav id="rail"><span class="thumb"></span>${RAIL.map(([p, i, t]) => `<button data-a="page:${p}" data-p="${p}" aria-label="${t}">${ic(i, 40)}</button>`).join('')}</nav>
+<section class="page" data-page="home">
+  ${at(168, 44, 0, 0, '<div class="clock" data-v="clock"></div><div class="soft" style="margin-top:10px">28 Aralık Pazartesi</div>')}
+  ${at(1500, 48, 372, 0, `<div class="row soft" style="justify-content:flex-end;gap:22px">${ic('bluetooth', 28)}${ic('signal', 28)}</div>`)}
+  ${at(168, 236, 330, 1, `<div class="swap"><div data-only="park charge"><div class="big"><span data-v="range"></span><small>km</small></div></div><div data-only="drive"><div class="big speed"><span data-v="speed"></span><small>km/sa</small></div></div></div>
+     <div class="row" style="margin:26px 0 14px;justify-content:space-between"><span data-v="soc"></span><div class="swap end"><span class="soft" data-only="park charge" data-v="avg"></span><span class="soft" data-only="drive" data-v="range2"></span></div></div><div class="bar"><i data-soc></i></div>`)}
+  ${at(1440, 116, 432, 2, `<button class="auto" data-a="split">${ic('navigation', 44)}<span><b>Android Auto</b><small>Telefon bağlı</small></span>${ic('arrow-up-right')}</button>`)}
+  ${at(1440, 256, 432, 3, `<div class="player" data-a="music"><div class="row"><button class="cover" aria-label="Müzikçaları aç" data-a="music"></button>${song}<span class="from" data-from></span></div><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
+  ${at(168, 604, 900, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 7, 1)}</div></div>`)}
+  ${at(1440, 604, 432, 5, `<div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
+</section>
+<section class="page" data-page="climate" style="--from:60px">
+  ${at(960, 48, 900, 0, `<div class="row" style="justify-content:space-between"><h2>Klima</h2><span class="soft">Dışarısı 9°, içerisi 18°</span></div>`)}
+  ${at(960, 130, 900, 1, `<div class="row" style="justify-content:space-between"><button class="round" style="width:112px;height:112px" aria-label="Isıyı azalt" data-a="temp:-0.5">${ic('minus', 48)}</button><div class="big" style="font-size:148px"><span data-v="temp"></span></div><button class="round" style="width:112px;height:112px" aria-label="Isıyı artır" data-a="temp:0.5">${ic('plus', 48)}</button></div>`)}
+  ${at(960, 300, 900, 2, slide('fan', 'fan', 'Fan', 0, 7, 1))}
+  ${at(960, 404, 900, 3, `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}${key('ic', 'refresh-cw', 'İç hava')}${key('arka', 'heater', 'Arka cam')}${key('cam', 'wind', 'Ön cam')}${key('yuz', 'arrow-up-right', 'Yüz')}${key('ayak', 'footprints', 'Ayak')}${warmKey('dir', HELM, 'Direksiyon', 'Direksiyon ısıtma')}</div>`)}
+  ${at(960, 596, 900, 4, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${warmKey('kd', SEAT, 'Sürücü', 'Sürücü koltuğu ısıtma', 3)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), 'Yolcu', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
+</section>
+<section class="page" data-page="energy" style="--from:60px">
+  ${at(168, 48, 500, 0, '<h2>Enerji</h2>')}
+  ${at(1240, 48, 632, 1, `<div class="row" style="align-items:flex-end;justify-content:space-between"><div class="big"><span data-v="socn"></span><small>%</small></div><div style="text-align:right"><div style="font-size:44px"><span data-v="range"></span> km</div><span class="soft" data-v="chg"></span></div></div><div class="bar" style="margin-top:26px;height:16px;border-radius:8px"><i data-soc></i></div>`)}
+  ${at(1240, 250, 632, 2, slide('limit', 'plug-zap', 'Şarj sınırı', 40, 100, 5))}
+  ${at(1240, 372, 632, 3, `<div class="row" style="justify-content:space-between;margin-bottom:20px"><span>Son 50 km tüketimi</span><span class="soft">ortalama 15,4 kWh/100 km</span></div><div class="chart">${bars.map((v, k) => `<i style="height:${v / 24 * 100}%;--k:${k}" ${v > 20 ? 'class="hi"' : ''}></i>`).join('')}</div>`)}
+  ${at(1240, 604, 632, 4, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${key('v2l', 'plug-zap', 'Dışarı güç ver')}${key('isit', 'thermometer', 'Bataryayı ısıt')}</div>`)}
+</section>
+<section class="page" data-page="vehicle" style="--from:60px">
+  ${at(168, 48, 500, 0, '<h2>Araç</h2>')}
+  <div data-tag="fl" class="tag"><b>2,5 bar</b><span class="soft">ön lastikler</span></div><div data-tag="rl" class="tag" style="--n:1"><b>2,6 bar</b><span class="soft">arka lastikler</span></div>
+  ${at(1330, 48, 542, 1, `<div style="margin-bottom:16px">Sürüş modu</div>${seg('mode', ['Kar', 'Eko', 'Normal', 'Spor'])}`)}
+  ${at(1330, 212, 542, 2, `<div style="margin-bottom:16px">Geri kazanım</div>${seg('regen', ['Düşük', 'Orta', 'Yüksek', 'Oto'])}`)}
+  ${at(1330, 384, 542, 3, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${key('tek', '', 'Tek pedal')}${key('serit', 'route', 'Şerit takip')}${key('carp', 'shield', 'Çarpışma')}${key('hiz', 'gauge', 'Hız uyarısı')}${key('kilit', LOCK, '<span data-v="kilit"></span>')}${key('kam', 'camera', '360° kamera')}</div>`)}
+</section>
+<section class="page" data-page="settings" style="--from:60px">
+  ${at(1100, 48, 772, 0, '<h2>Sürüş ekranı ayarları</h2>')}
+  ${at(1100, 140, 772, 1, key('scene', 'car', 'Sürüş animasyonu', 'style="width:100%"'))}
+  ${at(1100, 256, 772, 2, `${slide('fastAt', 'gauge', 'Hızlı sahneye geçiş', 60, 160, 5)}<p class="soft" style="margin:18px 4px 0;line-height:1.4">Bu hızın üstünde hızlı sürüş sahnesi başlar. Hız 5 km/sa altına düşünce normal sahneye döner.</p>`)}
+  ${at(1100, 440, 772, 3, `<button class="key" style="width:100%" data-a="try">${ic('chevrons-right')}Hızlı sahneyi dene</button>`)}
+</section>
+<section id="side">
+  <div style="left:36px;top:34px;--n:0"><div class="clock" style="font-size:52px" data-v="clock"></div></div>
+  <button class="round" style="right:32px;top:24px;--n:0" aria-label="Android Auto'yu kapat, tam ekrana dön" data-a="split">${ic('maximize-2')}</button>
+  <div style="left:36px;top:366px;right:36px;--n:1"><div class="row line"><div class="swap"><span data-only="park charge"><span data-v="range"></span> km</span><span data-only="drive"><span data-v="speed"></span> km/sa</span></div><span class="soft" data-v="soc"></span></div><div class="bar"><i data-soc></i></div></div>
+  <div id="sidebody" style="left:36px;top:474px;right:36px;--n:2">
+    <div data-side="media"><div class="row mini" data-a="music"><button class="cover" aria-label="Müzikçaları aç" data-a="music"></button>${song}${play}${skip(1)}</div></div>
+    <div data-side="climate"><div class="row mini" style="justify-content:space-between">${heat}${key('ac', '', 'A/C')}${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}</div></div>
+    <div data-side="vehicle"><div style="padding-top:22px">${seg('mode', ['Kar', 'Eko', 'Normal', 'Spor'])}</div></div>
+  </div>
+  <div style="left:36px;top:624px;right:36px;--n:3"><div class="seg tabs" data-seg="side"><i style="width:calc((100% - 8px)/3)"></i>${[['media', 'music', 'Müzik'], ['climate', 'fan', 'Klima'], ['vehicle', 'car', 'Araç']].map(([v, i, t]) => `<button aria-label="${t}" data-a="side:${v}">${ic(i)}</button>`).join('')}</div></div>
+</section>`;
+
+// ── The music player: the whole screen, or the panel beside Android Auto ─────
+$('#music').innerHTML = `<canvas id="aura"></canvas>
+  <div class="m-top"><span class="row soft"><span data-from></span><span data-v="from"></span></span><button class="round" aria-label="Müzikçaları kapat" data-a="music">${ic('chevron-down')}</button></div>
+  <div class="m-cover"><div class="cover"></div></div>
+  <div class="m-info">${song}</div>
+  <div class="m-time"><label class="seek"><div class="bar"><i data-time></i></div><input id="seek" type="range" min="0" max="1000" aria-label="Parçadaki yer"></label><div class="row soft"><span data-v="pos"></span><span data-v="len"></span></div></div>
+  <div class="m-ctl row">${skip(-1)}${play}${skip(1)}</div>
+  <div class="m-src seg" data-seg="src"><i style="width:calc((100% - 12px)/4)"></i>${Object.entries(SOURCES).map(([k, s]) => `<button data-a="src:${k}" aria-label="${s.name}">${ic(s.icon, 32)}<span>${s.name}</span></button>`).join('')}</div>
+  <div class="m-list"></div>`;
+
+// ── Android Auto, a stand-in at its real size ────────────────────────────────
+{
+  const way = (d, w) => `<path d="${d}" fill="none" stroke="var(--road)" stroke-width="${w}"/>`;
+  let grid = '';
+  for (let k = -7; k < 16; k++) grid += way(`M${k * 170 - 200} 760 L${k * 170 + 190} -40`, k % 3 ? 10 : 20) + way(`M-400 ${k * 104 + 90} L1720 ${k * 104 - 180}`, k % 4 ? 8 : 18);
+  $('#auto').innerHTML = `<svg class="map" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid meet" overflow="visible"><rect x="-400" width="2100" height="720" fill="var(--land)"/><path d="M820 760 Q900 480 1720 380 V760Z" fill="var(--sea)"/><path d="M560 40l170-22 60 120-170 26z" fill="var(--park)"/>${grid}
+    <path d="M806 760 L846 545 L952 330 L1720 226" fill="none" stroke="#3f8cff" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"/><g transform="translate(846 545) rotate(16)"><circle r="40" fill="#3f8cff44"/><path d="M0-26 20 22 0 11-20 22Z" fill="#fff" stroke="#1d5fc4" stroke-width="3"/></g></svg>
+    <div class="card" style="left:40px;top:28px;width:430px;padding:26px 28px;background:#1b6b45;color:#fff"><div class="row">${ic('corner-up-right', 68)}<div><b style="font-size:44px;font-weight:600">250 m</b><br>Atatürk Caddesi</div></div></div>
+    <div class="card" style="left:40px;top:470px;width:430px;padding:22px 28px"><div style="font-size:34px;font-weight:600">24 dk</div><span class="soft">17 km, varış <span data-v="eta"></span></span></div>
+    <div class="card" style="left:0;right:0;top:624px;border-radius:0;height:96px;display:flex;align-items:center;gap:52px;padding:0 44px 0 56px">${['layout-grid', 'map', 'music', 'phone', 'mic'].map((i) => ic(i, 40)).join('')}<span style="margin-left:auto" class="soft">Android Auto (temsili)</span></div>
+    <canvas id="soup"></canvas>`;
+}
+const APPS = [['navigation', 'Android Auto', 'split'], ['radio', 'Radyo', 'src:radio'], ['music', 'Müzik', 'music'], ['phone', 'Telefon'], ['camera', '360° kamera'], ['gauge', 'MG4 Control'], ['map', 'Navigasyon'], ['folder', 'Dosyalar'], ['settings', 'Ayarlar', 'page:settings'], ['square-parking', 'Park yardımı'], ['chart-column', 'Yolculuklar'], ['life-buoy', 'Kılavuz'], ['mic', 'Sesli komut']];
+$('#apps').innerHTML = `<h2>Uygulamalar</h2><div class="grid">${APPS.map(([i, t, a], n) => `<button style="--n:${n};--m:${APPS.length - n}" data-a="${a || `none:${t}`}"><span>${ic(i)}</span><span>${t}</span></button>`).join('')}</div>`;
+
+// ── State to screen ──────────────────────────────────────────────────────────
+const time = (ms) => new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const V = { clock: () => time(Date.now()), eta: () => time(Date.now() + 24 * 6e4), temp: () => `${tr(S.temp)}°`, fan: () => (S.oto ? 'oto' : S.fan || 'kapalı'), limit: () => `%${S.limit}`, fastAt: () => `${S.fastAt} km/sa`,
+  soc: () => `%${Math.round(S.soc)} batarya`, socn: () => Math.round(S.soc), range: () => Math.round(S.soc * 4), range2: () => `${Math.round(S.soc * 4)} km`,
+  avg: () => (S.car === 'charge' ? 'şarj oluyor' : '15,4 kWh/100 km'), speed: () => Math.round(S.speed), kilit: () => (S.kilit ? 'Kilitli' : 'Kilit açık'),
+  from: () => SOURCES[S.src].from, pos: () => (current()[5] ? mmss(song_ * current()[5]) : ''), len: () => (current()[5] ? mmss(current()[5]) : ''),
+  chg: () => (S.car !== 'charge' ? 'Kablo takılı değil' : S.soc >= S.limit ? 'Sınıra ulaşıldı' : `87 kW, %${S.limit} için ${Math.max(1, Math.round((S.limit - S.soc) * 0.44))} dk`) };
+const RANGE = { fan: [0, 7], limit: [40, 100], fastAt: [60, 160] };
+const number = (t) => parseFloat(t.replace(/[^\d,]/g, '').replace(',', '.'));
+/** Only the characters that change move: upwards when the value grows, downwards when it falls. */
+function roll(e, text) {
+  const old = e.dataset.now; if (old === text) return;
+  e.dataset.now = text;
+  const up = number(text) >= number(old || '0') ? 1 : -1, still = old === undefined || !e.offsetParent;
+  e.innerHTML = [...text].map((c) => `<span class="c">${c === ' ' ? '&nbsp;' : c}</span>`).join('');
+  if (still) return;
+  const cells = [...e.children], n = text.length, m = old.length, words = !/\d/.test(text) || !/\d/.test(old);
+  cells.forEach((cell, i) => {
+    const was = words ? null : old[/^%/.test(text) ? i : m - n + i];
+    if (was === text[i]) return;
+    anim(cell, [{ translate: `0 ${up * 42}%`, opacity: 0 }, { translate: '0 0', opacity: 1 }], 420);
+    if (was && was !== ' ') { const o = document.createElement('i'); o.textContent = was; e.insertBefore(o, null); o.style.left = `${cell.offsetLeft}px`; const a = anim(o, [{ translate: '0 0', opacity: 1 }, { translate: `0 ${-up * 42}%`, opacity: 0 }], 260); if (a) a.onfinish = () => o.remove(); else o.remove(); }
+  });
+}
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mood = () => {
+  const s = current(); ['--c1', '--c2', '--c3'].forEach((v, i) => screen.style.setProperty(v, s[i + 2]));
+  $$('[data-song]').forEach((e) => { e.textContent = s[e.dataset.song]; });
+  $$('[data-from]').forEach((e) => { e.innerHTML = ic(SOURCES[S.src].icon, 28); });
+  screen.toggleAttribute('data-radio', S.src === 'radio');
+  const list = $('.m-list'); if (list.dataset.src !== S.src) { list.dataset.src = S.src; list.innerHTML = items().map(([n, who, a, b, c], i) => `<button data-a="pick:${i}" style="--n:${i}"><span class="chip" style="background:linear-gradient(150deg,${a},${b} 75%)"><i style="background:${c}"></i></span><span class="title"><b>${n}</b><span class="soft">${who}</span></span><span class="eq"><i></i><i></i><i></i></span></button>`).join(''); $$('button', list).forEach((e, i) => anim(e, [{ translate: '40px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], 520, undefined, { delay: 40 * i, fill: 'backwards' })); }
+  $$('button', list).forEach((e, i) => e.setAttribute('aria-current', i === S.song));
+};
+/** Moved with `translate`, which the stretch does not multiply; the target is kept apart, because the browser rounds what it is given. */
+function thumb(e, to, stretch) { if (e.dataset.to === to) return; const first = !e.dataset.to; e.dataset.to = to; e.style.translate = to; if (!first) anim(e, [{ scale: '1 1' }, { scale: stretch, offset: 0.35 }, { scale: '1 1' }], 520, 'ease-in-out'); }
+function paint() {
+  const shown = S.split ? 'split' : S.music ? 'music' : S.apps ? 'apps' : S.page;
+  screen.dataset.page = S.page; screen.toggleAttribute('data-split', S.split); screen.toggleAttribute('data-apps', S.apps); screen.toggleAttribute('data-music', S.music); screen.toggleAttribute('data-drive', driving()); $('#music').inert = !S.music; $('#side').inert = !S.split || S.music; screen.toggleAttribute('data-fast', S.fast && S.car === 'drive'); screen.toggleAttribute('data-manual', !S.oto); screen.toggleAttribute('data-play', S.play); screen.toggleAttribute('data-charge', S.car === 'charge' && S.soc < S.limit);
+  $('#apps').inert = !S.apps; $('.manual').inert = S.oto; if (document.activeElement !== $('#seek')) $('#seek').value = song_ * 1000;
+  for (const e of $$('[data-v]')) roll(e, String(V[e.dataset.v]()));
+  for (const e of $$('[data-t]')) e.setAttribute('aria-pressed', !!S[e.dataset.t]);
+  for (const e of $$('[data-level]')) [...e.children].forEach((d, i) => d.classList.toggle('on', i < Number(S[e.dataset.level])));
+  for (const e of $$('[data-r]')) e.value = S[e.dataset.r];
+  for (const e of $$('[data-fill]')) { const [a, b] = RANGE[e.dataset.fill]; e.style.transform = `scaleX(${(S[e.dataset.fill] - a) / (b - a)})`; }
+  for (const e of $$('[data-soc]')) { e.style.transform = `scaleX(${S.soc / 100})`; e.classList.toggle('low', S.soc < 15); }
+  for (const e of $$('[data-only]')) e.classList.toggle('now', e.dataset.only.includes(S.car));
+  for (const e of $$('[data-seg]')) $$('button', e).forEach((x, k) => { const on = x.dataset.a.split(':')[1] === S[e.dataset.seg]; x.setAttribute('aria-pressed', on); if (on) thumb($('i', e), `${k * 100}% 0`, '1.14 .9'); });
+  for (const e of $$('[data-side]')) e.classList.toggle('now', e.dataset.side === S.side);
+  for (const e of $$('.page')) { const now = e.dataset.page === shown; e.classList.toggle('now', now); e.inert = !now; }
+  const lit = S.page === 'settings' ? 'apps' : S.apps ? 'apps' : S.page;
+  RAIL.forEach(([p], k) => { $(`#rail [data-p=${p}]`).setAttribute('aria-current', p === lit); if (p === lit) thumb($('#rail .thumb'), `0 ${k * (672 - 88) / (RAIL.length - 1)}px`, '.9 1.14'); });
+}
+let hush;
+const toast = (t) => { $('#toast').textContent = t; $('#toast').classList.add('on'); clearTimeout(hush); hush = setTimeout(() => $('#toast').classList.remove('on'), 1800); };
+
+// ── The scene: rendered clips, and a few values that move on the same curve ──
+const player = await createPlayer($('#live'), S.look, (p) => { $('#toast').textContent = `Klipler yükleniyor %${Math.round(p * 100)}`; $('#toast').classList.toggle('on', p < 1); }), A = await (await fetch('media/anchors.json')).json();
+const T = Object.fromEntries(Object.entries({ speed: 0, wide: 1920, beside: 0, road: 0, warm: 0, cable: 0, soup: 0 }).map(([k, v]) => [k, new Track(v)]));
+const PANEL = 640, NARROW = 340;
+let panel = PANEL, drag = null, welcoming = false, fanSpeed = 0, fanAngle = 0, song_ = 0.36, goal = 72, stood = 0;
+const driving = () => S.moving && S.scene && !reduced && (S.split || S.page === 'home');
+/** Tells the player which picture the state asks for. */
+function go() {
+  const s = reduced ? 0 : 1, view = driving() ? (S.fast ? 'fast' : 'drive') : S.split ? 'home' : S.page;
+  T.beside.to(S.split ? 1 : 0, 1.15 * s); T.road.to(driving() ? 1 : 0, 2.1 * s);
+  if (!welcoming) player.go(view);
+}
+/** Where the picture stands: the whole screen, or fitted into the panel beside Android Auto. */
+function place() {
+  const w = clamp(T.wide.v, NARROW, PANEL) / PANEL, b = T.beside.v, r = T.road.v, s = 0.66 * w * (1 - r) + 0.76 * w ** 0.6 * r;
+  return [(w * 320 - 960 * s) * b, (232 - (325 + 30 * r) * s) * b, 1 + (s - 1) * b];
+}
+const sweep = soup($('#soup')), aura = soup($('#aura')), air = [0, 1, 2, 3, 4].map(() => [0, 0, 0]);
+let settle;
+/** The colours stay until Android Auto has drawn itself at the new size. */
+function reveal(ms) { clearTimeout(settle); settle = setTimeout(() => { if (!drag) T.soup.to(0, 0.7); }, ms / rate); }
+function setPanel(w, seconds) { panel = w; T.wide.to(w, reduced ? 0 : seconds); paint(); }
+
+const bump = (e, frames, ms) => anim(e, frames, ms, 'cubic-bezier(.3,1.5,.5,1)');
+const RAILMOVE = { home: [{ translate: '0 0' }, { translate: '0 -7px' }, { translate: '0 0' }], climate: [{ rotate: '0deg' }, { rotate: '240deg' }], energy: [{ scale: 1, rotate: '0deg' }, { scale: 1.25, rotate: '-10deg' }, { scale: 1, rotate: '0deg' }], vehicle: [{ translate: '0 0' }, { translate: '9px 0' }, { translate: '0 0' }], phone: [0, -14, 12, -8, 5, 0].map((r) => ({ rotate: `${r}deg` })), apps: [{ scale: 1 }, { scale: 0.72 }, { scale: 1 }] };
+const DO = {
+  music(_, b) {
+    const small = S.split ? $('.mini .cover') : $('.player .cover'), big = $('.m-cover .cover'), box = (e) => e.getBoundingClientRect(), k = screen.getBoundingClientRect().width / 1920;
+    S.apps = false; if (!S.split && S.page !== 'home') { S.page = 'home'; go(); }
+    S.music = !S.music; layout(); const a = box(small), z = box(big), s = a.width / z.width, there = { transform: `translate(${(a.left + a.width / 2 - z.left - z.width / 2) / k}px,${(a.top + a.height / 2 - z.top - z.height / 2) / k}px) scale(${s})` };
+    // The cover travels between its small and its large place
+    if (a.width) anim(big, S.music ? [there, { transform: 'none' }] : [{ transform: 'none' }, there], S.music ? 760 : 420, S.music ? undefined : 'cubic-bezier(.5,0,.3,1)');
+  },
+  src(k) { if (!S.music) DO.music(); if (k === S.src) return; DO.change(() => { S.src = k; S.song = 0; }, 1); },
+  pick(i) { const d = Number(i) - S.song; if (d) DO.change(() => { S.song = Number(i); S.play = true; }, Math.sign(d)); },
+  page(p, b) {
+    if (p !== 'phone') S.music = false;
+    if (b.dataset.p) anim($('.i', b), RAILMOVE[p], 620, 'cubic-bezier(.3,.7,.2,1)');
+    if (p === 'phone') return toast('Telefon ekranı bu önizlemede yok');
+    if (p === 'apps') { S.apps = !S.apps; if (S.page === 'settings') { S.page = 'home'; S.apps = true; } } else { S.apps = false; S.page = p; }
+    go();
+  },
+  split() {
+    S.apps = S.music = false; S.split = !S.split;
+    if (S.split) { S.page = 'home'; T.soup.to(1, 0); panel = PANEL; T.wide.to(PANEL, reduced ? 0 : 1.15); reveal(1700); } else T.wide.to(1920, reduced ? 0 : 1);
+    go();
+  },
+  temp(d, b) { S.temp = clamp(S.temp + Number(d), 16, 28); bump($('.i', b), [{ scale: 1 }, { scale: 1.35 }, { scale: 1 }], 380); },
+  play() { S.play = !S.play; },
+  skip(d, b) {
+    anim($('.i', b), [{ translate: '0 0' }, { translate: `${Number(d) * 9}px 0` }, { translate: '0 0' }], 420);
+    DO.change(() => { S.song = (S.song + Number(d) + items().length) % items().length; }, Number(d));
+  },
+  /** Another song or source: the old cover leaves on one side, the new one comes from the other. */
+  change(what, d) {
+    what(); song_ = 0; const x = d * 34;
+    for (const e of $$('.cover, .title:not(.m-list *)')) anim(e, [{ translate: '0 0', opacity: 1 }, { translate: `${-x}px 0`, opacity: 0 }], 130, 'ease-in');
+    setTimeout(() => { mood(); paint(); for (const e of $$('.cover')) anim(e, [{ translate: `${x * 1.5}px 0`, scale: 0.86, opacity: 0 }, { translate: '0 0', opacity: 1 }], 560); for (const e of $$('.title:not(.m-list *)')) anim(e, [{ translate: `${x}px 0`, opacity: 0 }, { translate: '0 0', opacity: 1 }], 640); }, reduced ? 0 : 130 / rate);
+  },
+  none(t, b) { anim($('span', b), [0, -5, 5, -3, 0].map((x) => ({ translate: `${x}px 0` })), 360, 'ease-out'); toast(`${t} bu önizlemede açılmıyor`); },
+  mode(v) { S.mode = v; }, regen(v) { S.regen = v; }, side(v, b) { S.side = v; bump($('.i', b), [{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], 420); },
+  try() { S.page = 'home'; S.scene = true; const was = S.car; setCar('drive'); setGoal(S.fastAt + 25); clearTimeout(DO.back); DO.back = setTimeout(() => { if (was !== 'drive') setCar(was); else setGoal(72); }, 11000 / rate); go(); },
+};
+const TAP = { ac: [{ rotate: '0deg' }, { rotate: '180deg' }], ic: [{ rotate: '0deg' }, { rotate: '360deg' }], yuz: [{ translate: '0 0' }, { translate: '6px -6px' }, { translate: '0 0' }], ayak: [{ translate: '0 0' }, { translate: '0 7px' }, { translate: '0 0' }], cam: [{ translate: '0 0' }, { translate: '8px 0' }, { translate: '0 0' }], arka: [{ translate: '0 0' }, { translate: '0 -6px' }, { translate: '0 0' }], dir: [0, -28, 22, -8, 0].map((r) => ({ rotate: `${r}deg` })), hiz: [0, 26, -8, 0].map((r) => ({ rotate: `${r}deg` })), scene: [{ translate: '0 0' }, { translate: '14px 0' }, { translate: '0 0' }] };
+screen.addEventListener('pointerdown', (e) => { const b = e.target.closest('.key'); if (!b) return; const r = b.getBoundingClientRect(); b.style.setProperty('--px', `${(e.clientX - r.left) / r.width * 100}%`); b.style.setProperty('--py', `${(e.clientY - r.top) / r.height * 100}%`); });
+screen.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-a]'), t = e.target.closest('[data-t]');
+  if (a) { const [name, arg] = a.dataset.a.split(':'); DO[name](arg, a); } else if (t) {
+    const k = t.dataset.t; if (k === 'kam') return toast('360° kamera bu önizlemede açılmıyor');
+    S[k] = k === 'kd' || k === 'ks' ? (S[k] + 1) % 4 : !S[k];
+    anim($('.i,.s', t), TAP[k] || [{ scale: 1 }, { scale: 1.2 }, { scale: 1 }], 600);
+    if (k === 'kilit') player.blink(S.kilit ? 'lock' : 'unlock'); if (k === 'scene') go();
+  } else return;
+  paint();
+});
+$('#seek').addEventListener('input', (e) => { song_ = e.target.value / 1000; });
+screen.addEventListener('input', (e) => { const k = e.target.dataset.r; if (!k) return; S[k] = Number(e.target.value); if (k === 'fan') S.oto = false; if (k === 'fastAt') { localStorage.setItem('fastAt', S.fastAt); pace(); } paint(); });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms / rate));
+
+// ── Dragging the edge between the launcher and Android Auto ──────────────────
+const grip = $('#grip'), px = (e) => (e.clientX - screen.getBoundingClientRect().left) / screen.getBoundingClientRect().width * 1920;
+grip.addEventListener('pointerdown', (e) => { grip.setPointerCapture(e.pointerId); drag = { from: px(e), at: T.wide.v, x: T.wide.v, moved: false }; });
+grip.addEventListener('pointermove', (e) => {
+  if (!drag) return; const d = px(e) - drag.from; if (Math.abs(d) > 6 && !drag.moved) { drag.moved = true; clearTimeout(settle); T.soup.to(1, 0.22); screen.toggleAttribute('data-drag', true); }
+  const w = drag.at + d; drag.x = w < 0 ? 0 : w > PANEL ? PANEL + (w - PANEL) * 0.45 : w;
+});
+const drop = () => {
+  if (!drag) return; const { x, moved } = drag; drag = null; screen.toggleAttribute('data-drag', false);
+  if (!moved) { T.soup.to(1, 0.22); setPanel(panel ? 0 : PANEL, 0.8); return reveal(1500); }
+  if (x > PANEL + 90) { DO.split(); return paint(); }
+  setPanel(x < NARROW / 2 ? 0 : clamp(Math.round(x), NARROW, PANEL), 0.5); reveal(1300);
+};
+grip.addEventListener('pointerup', drop); grip.addEventListener('pointercancel', drop);
+grip.addEventListener('keydown', (e) => { const d = { ArrowLeft: -60, ArrowRight: 60 }[e.key]; if (!d) return; T.soup.to(1, 0.2); const w = panel + d; setPanel(d < 0 ? (w < NARROW ? 0 : w) : clamp(w, NARROW, PANEL), 0.4); reveal(1200); });
+
+// ── Driving. Two scenes at their own fixed pace: the speed only chooses between them ─
+function pace() {
+  const now = performance.now(), v = S.speed, fast = v > S.fastAt || (!!S.fast && v > S.fastAt - 5);
+  if (v > 3) stood = now;
+  // A stop at the lights does not send the camera round at once
+  const moving = v > 8 || (!!S.moving && S.car === 'drive' && now - stood < 4000 / rate);
+  if (fast === !!S.fast && moving === !!S.moving) return;
+  S.fast = fast; S.moving = moving; go(); paint();
+}
+function setGoal(v) { goal = v; T.speed.to(v, reduced ? 0 : 0.8 + Math.abs(v - T.speed.v) / 45); $('#speed').value = v; $('#speedv').textContent = v; }
+function setCar(v) { S.car = v; $(`[name=car][value=${v}]`).checked = true; if (v !== 'drive') { S.moving = false; } setGoal(v === 'drive' ? 72 : 0); go(); paint(); }
+
+// ── One loop draws everything ────────────────────────────────────────────────
+const fx = $('#fx'), g = fx.getContext('2d'), auto = $('#auto'), side = $('#side');
+let last = performance.now(), fxOn = false, shownWide = -1;
+/** The player fills what the launcher has: all of it beside the rail, or the panel. */
+function layout() { const m = $('#music').style; m.left = S.split ? '0' : '120px'; m.width = `${S.split ? clamp(T.wide.v, NARROW, PANEL) : 1800}px`; }
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, Math.max(0, now - last) / 1000) * rate, t = now / 1000; last = now;
+  for (const k in T) T[k].step(dt);
+  if (drag?.moved) { T.wide.v = T.wide.to_ = drag.x; T.wide.k = null; }
+  S.speed = T.speed.v; if (S.car === 'drive') pace();
+  player.draw(dt, place());
+  const wide = T.wide.v;
+  if (wide !== shownWide) {
+    shownWide = wide; auto.style.transform = grip.style.transform = `translate3d(${wide}px,0,0)`; auto.style.width = `${Math.max(1280, 1920 - wide)}px`; auto.style.visibility = grip.style.visibility = wide > 1915 ? 'hidden' : 'visible';
+    auto.style.borderRadius = `${Math.min(32, wide / 4)}px 0 0 ${Math.min(32, wide / 4)}px`;
+    side.style.width = `${clamp(wide, NARROW, PANEL)}px`; $('#music').style.opacity = side.style.opacity = clamp((wide - 170) / 150, 0, 1); if (S.split && S.music) layout();
+  }
+  const s = T.soup.v; $('#soup').style.opacity = s; if (s > 0.002 && wide < 1915) sweep(reduced ? 0 : t, -wide / 900, WAITING[S.look]);
+  if (S.music) {
+    const s = current(), n = S.look === 'night', ground = n ? [9, 15, 19] : [226, 231, 233], tone = [0, 0.3, 0.42, 0.5, 0.34], from = [2, 3, 3, 2, 4];
+    air.forEach((c, i) => { const to = rgb(s[from[i]]); c.forEach((v, j) => { c[j] += (ground[j] + (to[j] - ground[j]) * tone[i] * (n ? 1 : 0.8) - v) * (1 - Math.exp(-dt * 4)); }); });
+    aura(reduced ? 0 : t * 0.45, 3, air);
+  }
+  if (S.play && !document.hidden) { song_ += dt / (current()[5] || 1e9); if (song_ >= 1) DO.change(() => { S.song = (S.song + 1) % items().length; }, 1); }
+  for (const e of $$('[data-time]')) e.style.transform = `scaleX(${song_})`;
+  fanSpeed += ((S.oto ? 2 : S.fan) * 95 - fanSpeed) * (1 - Math.exp(-dt * 1.8));
+  if (fanSpeed > 1 && !reduced) { fanAngle = (fanAngle + fanSpeed * dt) % 360; for (const e of $$('.page.now .fan')) e.style.rotate = `${fanAngle}deg`; }
+  overlay(now);
+}
+
+/** Light over the car: the cable's current, the cabin's warmth. */
+function overlay(now) {
+  const still = player.resting && !welcoming, on = player.state;
+  const warm = on === 'climate' && S.page === on && !S.split && !S.apps && still ? 1 : 0; if (T.warm.to_ !== warm) T.warm.to(warm, warm ? 0.9 : 0.25);
+  const cable = S.car === 'charge' && on === 'energy' && S.page === on && !S.split && still ? 1 : 0; if (T.cable.to_ !== cable) T.cable.to(cable, cable ? 1.1 : 0.45);
+  if (T.warm.v < 0.002 && T.cable.v < 0.002) { if (fxOn) g.clearRect(0, 0, 1920, 720); fxOn = false; return; }
+  fxOn = true; g.clearRect(0, 0, 1920, 720);
+  const css = getComputedStyle(screen);
+  if (T.warm.v > 0.002) {
+    const [x, y] = A.climate.glass, k = (S.temp - 22) / 6, r = 150 + Math.sin(now / 900) * 6;
+    const c = g.createRadialGradient(x, y, 0, x, y, r), hot = S.look === 'night' ? ['#ff9a5c', '#6cc4ff'] : ['#d9691f', '#2f8fd6'], col = hot[k >= 0 ? 0 : 1];
+    c.addColorStop(0, col); c.addColorStop(1, `${col}00`); g.globalAlpha = 0.6 * Math.min(1, Math.abs(k) + 0.12) * T.warm.v; g.fillStyle = c;
+    g.save(); g.translate(x, y); g.scale(1, 0.55); g.translate(-x, -y); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); g.globalAlpha = 1;
+  }
+  const grown = T.cable.v;
+  if (grown > 0.002) {
+    const [x, y] = A.energy.port, p = [[1010, 740], [930, 640], [x + 210, y + 20], [x, y]], good = S.look === 'night' ? '#5fd49a' : '#13724a';
+    const b = (t) => { const u = 1 - t; return [0, 1].map((i) => u ** 3 * p[0][i] + 3 * u * u * t * p[1][i] + 3 * u * t * t * p[2][i] + t ** 3 * p[3][i]); };
+    g.lineCap = g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = S.look === 'night' ? '#3b454b' : '#39424a'; g.beginPath(); for (let i = 0; i <= 48; i++) g.lineTo(...b(i / 48 * grown)); g.stroke();
+    if (S.soc < S.limit && grown > 0.99) for (let k = 0; k < 4; k++) { const t = (now / 1700 * rate + k / 4) % 1; for (let j = 0; j < 12; j++) { const q = t - j * 0.009; if (q < 0) break; g.globalAlpha = (1 - j / 12) * Math.min(1, t * 6); g.fillStyle = good; g.beginPath(); g.arc(...b(q), 6 - j * 0.3, 0, 7); g.fill(); } }
+    if (grown > 0.96) { g.globalAlpha = (grown - 0.96) * 25; g.fillStyle = good; g.beginPath(); g.arc(x, y, 9 + Math.sin(now / 300) * 1.5, 0, 7); g.fill(); } g.globalAlpha = 1;
+  }
+}
+
+async function welcome() {
+  if (welcoming) return; welcoming = true;
+  S.apps = S.split = S.music = false; S.page = 'home'; if (S.car === 'drive') setCar('park');
+  screen.classList.add('welcome'); T.wide.to(1920, 0); T.beside.to(0, 0); T.road.to(0, 0); paint();
+  try { await player.welcome(() => screen.classList.remove('welcome'), WELCOME_UI); } finally { screen.classList.remove('welcome'); welcoming = false; go(); paint(); }
+}
+
+// ── The page around ─────────────────────────────────────────────────────────
+/** The car's screen: 10.25 inches, 1920 x 720. */
+const CAR_MM = 10.25 * 25.4 * 1920 / Math.hypot(1920, 720), trim = $('#trim');
+trim.value = localStorage.getItem('trim') || 1;
+const monitors = await fetch('/monitor').then((r) => r.json()).catch(() => []);
+/** Monitor pixels per millimetre, whatever the browser's zoom. */
+function density() {
+  const wide = window.screen.width * devicePixelRatio, m = monitors.filter((x) => x.mm).sort((p, q) => Math.abs(p.px - wide) - Math.abs(q.px - wide))[0];
+  return m ? m.px / m.mm * trim.value : null;
+}
+function fit() {
+  const mode = $('[name=zoom]:checked').value, d = density(), real = mode === 'real' && d;
+  // Whole monitor pixels, so that nothing is blurred by half a pixel
+  const k = mode === 'one' ? 1 / devicePixelRatio : real ? Math.round(CAR_MM * d) / devicePixelRatio / 1920 : Math.min((innerWidth - 32) / 1920, (innerHeight - 130) / 720);
+  screen.style.transform = `scale(${k})`; $('#fit').style.cssText = `width:${1920 * k}px;height:${720 * k}px`;
+  $('#ruler').hidden = !real;
+  if (real) {
+    $('#line').style.width = `${100 * d / devicePixelRatio}px`;
+    $('#size').textContent = `Çizgi 100 mm. Ekran ${tr(CAR_MM)} × ${tr(CAR_MM * 720 / 1920)} mm. Araba ${Math.round(1920 / CAR_MM * 25.4)} ppi, bu monitör ${Math.round(d * 25.4)} ppi.`;
+  }
+}
+trim.addEventListener('input', () => { localStorage.setItem('trim', trim.value); fit(); });
+addEventListener('resize', fit);
+$('#speed').addEventListener('input', (e) => { const v = Number(e.target.value); if (S.car !== 'drive') setCar('drive'); setGoal(v); });
+$('#shell').addEventListener('change', (e) => {
+  const { name, value } = e.target;
+  if (name === 'zoom') return fit();
+  if (name === 'rate') { rate = Number(value); player.speed(rate); for (const a of document.getAnimations()) a.playbackRate = rate; return; }
+  if (name === 'car') { clearTimeout(DO.back); return setCar(value); }
+  if (name === 'look') { S.look = root.dataset.look = value; player.look(value); }
+});
+document.addEventListener('transitionrun', () => { if (rate !== 1) for (const a of document.getAnimations()) a.playbackRate = rate; });
+$('#welcome').addEventListener('click', welcome);
+setInterval(() => {
+  if (S.car === 'drive' && !T.speed.k && goal > 20) T.speed.to(goal + Math.round(Math.sin(Date.now() / 4000) * 2), 1.5);
+  if (S.car === 'charge' && S.soc < S.limit) S.soc += 0.05;
+}, 1600);
+setInterval(paint, 500);
+
+player.first();
+for (const e of $$('[data-tag]')) { const [x] = A.vehicle[e.dataset.tag]; e.style.left = `${x - 120 - 90}px`; e.style.width = '180px'; e.style.top = '560px'; }
+mood(); fit(); paint(); setGoal(0); $('#speedv').textContent = 0;
+requestAnimationFrame(frame);
+window.ready = true;
+if (!reduced && !new URLSearchParams(location.search).has('still')) welcome();
