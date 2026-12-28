@@ -276,7 +276,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
       vec3 centre=mix(vec3(1.8),vec3(.072),night);
       // A soft bloom around the silhouette.
       vec2 plume=v*vec2(1.9,1.5);
-      vec3 glow=mix(vec3(.12,.07,.055),vec3(.055,.007,.005),night);
+      vec3 glow=mix(vec3(.05,.03,.025),vec3(.018,.003,.002),night);
       return (mix(edge,centre,body)+fast*glow*exp(-dot(plume,plume)))*light;
     }`;
   const us = { ...u, floorColor: u.floor };
@@ -361,11 +361,12 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     float stroke=(1.-smoothstep(.5-aa,.5,abs(l.x)))*min(1.,.7/aa);
     float tone=fract(s.y*7.+s.w*3.);
     vec3 tint=mix(mix(vec3(.05),vec3(.30),tone),mix(vec3(.45),vec3(1.7),tone*tone),night);
-    tint=mix(tint,vec3(1.3,.05,.03),step(.93,tone)*fast);
-    gl_FragColor=vec4(tint*light,stroke*tip*ends*over*mix(veil(),1.,.35)*smoothstep(.4,1.,road)*mix(mix(.6,.38,night),.95,rush));
+    tint=mix(tint,vec3(1.3,.05,.03),step(.93,tone)*fast*.6);
+    gl_FragColor=vec4(tint*light,stroke*tip*ends*over*mix(veil(),1.,.35)*smoothstep(.4,1.,road)*mix(mix(.36,.11,night),mix(.44,.16,night),rush));
   `);
   // Neon shapes the car shoots through. They stand at uneven distances and do not come from afar: each one flashes up right
   // before the nose, snaps to its size, and is gone. At speed they draw a trail.
+  // Quiet on purpose: they are seen while driving. Little glow, hardly a flash, and all of it partly see-through.
   const GATES = [[6, 2], [33, 0], [43, 1], [70, 2], [78, 0], [112, 1], [135, 2], [146, 0], [185, 1]], TRAIL = 6, BIRTH = 5;
   const passing = (at, move) => ((((at + move) % LAP) + LAP) % LAP) - LAP / 2;
   const gate = moving(new THREE.PlaneGeometry(1, 1), GATES.length * TRAIL, (i, c) => [GATES[i % GATES.length][1], Math.floor(i / GATES.length) / (TRAIL - 1), GATES[i % GATES.length][0], 0][c], `
@@ -382,13 +383,13 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     d=abs(d);
     float px=max(fwidth(d),.0001), wide=.036;
     float line=(1.-smoothstep(wide,wide+px*1.2,d))*min(1.,wide*2.4/px+.35);
-    float halo=exp(-d*mix(9.,5.,night))*mix(.14,.34,night);
+    float halo=exp(-d*mix(9.,5.,night))*mix(.06,.11,night);
     float gone=1.-smoothstep(front>.5?14.:3.,front>.5?30.:8.,l.z);
     // A flash at its birth
-    float flash=1.+1.1*(1.-smoothstep(.2,1.,s.w));
+    float flash=1.+.25*(1.-smoothstep(.2,1.,s.w));
     float ghost=s.y>0.?(1.-s.y)*.4*rush:1.;
-    vec3 ink=s.x>1.5?mix(vec3(.92,.05,.03),vec3(1.6,.08,.05),night):mix(vec3(.09),vec3(1.25),night);
-    gl_FragColor=vec4(ink*mix(1.,flash,night)*light,min(1.,(line+halo*flash))*step(.001,s.w)*gone*ghost*gates*(open>0.?1.:1.-.7*smoothstep(half_*.72,half_*1.1,abs(pixel().x-mid)))*smoothstep(.35,1.,road));
+    vec3 ink=s.x>1.5?mix(vec3(.80,.10,.08),vec3(1.1,.09,.06),night):mix(vec3(.16),vec3(.72),night);
+    gl_FragColor=vec4(ink*mix(1.,flash,night)*light,min(1.,(line+halo*flash))*smoothstep(0.,.5,s.w)*mix(.5,.24,night)*gone*ghost*gates*(open>0.?1.:1.-.7*smoothstep(half_*.72,half_*1.1,abs(pixel().x-mid)))*smoothstep(.35,1.,road));
   `);
   // The gate that passes lights the roof
   const beam = new THREE.PointLight(0xffffff, 0, 9, 1.6); scene.add(beam);
@@ -462,7 +463,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     wind.visible = road > 0.45; gate.visible = road > 0.35 && gates > 0;
     let near = 99, which = 0;
     for (const [at, shape] of GATES) { const z = passing(at, move); if (z > -BIRTH && Math.abs(z) < Math.abs(near)) { near = z; which = shape; } }
-    beam.position.set(0, 3, near); beam.color.set(which === 2 ? 0xff3a28 : 0xffffff); beam.intensity = road * gates * lerp(8, 16, night) * Math.max(0, 1 - Math.abs(near) / 9);
+    beam.position.set(0, 3, near); beam.color.set(which === 2 ? 0xff3a28 : 0xffffff); beam.intensity = road * gates * lerp(2, 4, night) * Math.max(0, 1 - Math.abs(near) / 9);
     quad.material.uniforms.show.value = show;
     if (show < 1) {
       bare ??= new THREE.WebGLRenderTarget(W * scale, H * scale, { type: THREE.HalfFloatType });
