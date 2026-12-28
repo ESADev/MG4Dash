@@ -527,11 +527,10 @@ function setConnection(connected) {
   paint();
 }
 
-// ── Driving. The scene runs with the car; above a speed it becomes the fast one ─
+// ── Driving. Two scenes at their own fixed pace: the speed only chooses between them ─
 function pace() {
   const now = performance.now(), v = S.speed, fast = v > S.fastAt || (S.fast && v > S.fastAt - 5);
   if (v > 3) stood = now;
-  player.drive(v);
   // A stop at the lights does not send the camera round at once
   const moving = v > 8 || (S.moving && S.car === 'drive' && now - stood < 800 / rate);
   if (fast === S.fast && moving === S.moving) return;
@@ -594,7 +593,7 @@ function frame(now) {
   const s = T.soup.v; $('#soup').style.opacity = s;
   if (s > 0.002 && wide < 1915) { const at = -wide / 900 + seam; sweep(reduced ? 0 : t, at, WAITING[S.look]); if (push) sweepBehind(reduced ? 0 : t, at + 7, WAITING[S.look]); }
   if (S.music) {
-    const s = current(), n = S.look === 'night', ground = n ? [9, 15, 19] : [226, 231, 233], tone = [0, 0.3, 0.42, 0.5, 0.34], from = [2, 3, 3, 2, 4];
+    const s = current(), n = S.look === 'night', ground = n ? [14, 14, 14] : [230, 230, 230], tone = [0, 0.3, 0.42, 0.5, 0.34], from = [2, 3, 3, 2, 4];
     air.forEach((c, i) => { const to = rgb(s[from[i]]); c.forEach((v, j) => { c[j] += (ground[j] + (to[j] - ground[j]) * tone[i] * (n ? 1 : 0.8) - v) * (1 - Math.exp(-dt * 4)); }); });
     aura(reduced ? 0 : t * 0.45, 3, air);
   }
