@@ -1,23 +1,31 @@
 // Every clip the launcher plays. The preview, the draft render and the final render all use this one list,
 // so a better render replaces the files and changes nothing else.
 export const FPS = 60, PARKED = ['home', 'climate', 'energy', 'vehicle', 'settings'], WELCOME_UI = { night: 3.35, day: 2.75 };
-const MOVE = 1.35, TURN = 2.1, PACE = 2.2;
+const MOVE = 0.85, PACE = 1.7, SWIFT = 1.8;
+export const TURN = 1.4;
 // Each loop covers a whole number of wind cycles and wheel turns.
 const SLOW = 20, QUICK = 160 / 3, WIND_CYCLE = 144;
 const LAP = { drive: WIND_CYCLE, fast: WIND_CYCLE * 2 }, TAU = 2 * Math.PI;
 /** One curve: at rest, gathers pace, at rest. And the way covered under it. */
 const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t ** 3 * (10 - 15 * t + 6 * t * t); };
 const way = (t) => t ** 4 * (2.5 - 3 * t + t * t);
+/** Between parked poses: most of the way comes early, as with the interface's own moves. */
+const swift = (t) => ease(1 - (1 - t) ** SWIFT);
+/** The second of the opposite clip that shows the same picture. */
+export const turned = (seconds) => MOVE * (1 - (1 - (1 - seconds / MOVE) ** SWIFT) ** (1 / SWIFT));
 // 64 revolutions per wind cycle gives the tyre a radius of about 36 cm.
 const wheel = (m) => -m * 64 * TAU / WIND_CYCLE;
 const closeWheel = (m) => Math.round(wheel(m) / TAU) * TAU - wheel(m);
 
-/** views: camera per pose, from the stage. Each clip: name, seconds, at(seconds) giving [camera, options]; back: also stored reversed. */
+/** views: camera per pose, from the stage. Each clip: name, seconds, at(seconds) giving [camera, options]. */
 export function clips(views, look) {
   const night = look === 'night' ? 1 : 0, lamp = night, list = [];
   const mix = (a, b, e) => Object.fromEntries(Object.keys(views[a]).map((k) => [k, views[a][k] + (views[b][k] - views[a][k]) * e]));
   const add = (name, seconds, at, more) => list.push({ name: `${name}-${look}`, seconds, at, ...more });
-  PARKED.forEach((a, i) => PARKED.slice(i + 1).forEach((b) => add(`${a}-${b}`, MOVE, (t) => [mix(a, b, ease(t / MOVE)), { night, lamp }], { back: `${b}-${a}-${look}` })));
+  // Every move between parked poses exists twice: as it is, and over the charging light
+  for (const [lit, glow] of [['', () => ({})], ['lit-', (t) => ({ phase: t / 4 })]]) for (const a of PARKED) for (const b of PARKED) {
+    if (a !== b) add(`${lit}${a}-${b}`, MOVE, (t) => [mix(a, b, swift(t / MOVE)), { night, lamp, ...glow(t) }]);
+  }
   const driving = (move, fast, road = 1, angle = wheel(move)) => ({ night, lamp, road, fast, move, angle });
   const departure = SLOW * TURN / 2;
   for (const p of PARKED) {
@@ -44,8 +52,8 @@ export function clips(views, look) {
   for (const [name, v, fast] of [['drive', SLOW, 0], ['fast', QUICK, 1]]) {
     add(name, LAP[name] / v, (t) => [views.drive, driving(v * t, fast)], { loop: true });
   }
-  // The charging pad lights the same parked pose, so the player can crossfade in place.
-  add('charging', 4, (t) => [views.energy, { night, lamp, phase: t / 4 }], { loop: true });
+  // The charging pad lights the same parked poses, so the player can crossfade in place.
+  for (const p of PARKED) add(`lit-${p}`, 4, (t) => [views[p], { night, lamp, phase: t / 4 }], { loop: true });
   const part = (t, a, b) => ease((t - a) / (b - a));
   // Starting the car with its lamps on: dark, the lamps draw themselves, light travels over the body, one turn to the home view
   if (night) add('welcome', 4.9, (t) => [mix('front', 'home', part(t, 1.85, 4.45)), { night, lamp: part(t, 0.35, 0.5), run: part(t, 0.35, 1.5), light: part(t, 1.2, 3.5), turn: -2.4 * (1 - part(t, 1.2, 4.2)) }]);

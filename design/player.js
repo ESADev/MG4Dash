@@ -1,6 +1,6 @@
 // Plays the rendered clips into one canvas: a frame, a frozen frame to fade from, and a place on the screen.
 // The car's app does the same with a video decoder and one textured rectangle.
-import { PARKED, route } from './clips.js';
+import { PARKED, route, turned } from './clips.js';
 const VERT = 'attribute vec2 q; varying vec2 v; void main(){ v=q; gl_Position=vec4(q*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }';
 const FRAG = `precision highp float; varying vec2 v; uniform sampler2D now,was; uniform float fade; uniform vec3 place;
   // Beyond the picture's upper and lower edge its last row goes on, more and more blurred
@@ -40,51 +40,52 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
   }
   const still = (name, seconds) => { front.pause(); take(files.get(`${name}.still`), seconds); };
 
-  // The lit charging loop shares the energy camera and all of its transitions.
-  const pose = (name) => name === 'charging' ? 'energy' : name;
-  let at = 'home', want = 'home', busy = null, wantLook = look, queued = null;
-  const rest = async (seconds) => { if (PARKED.includes(at)) still(`${at}-${look}`, seconds); else await start(`${at}-${look}`, { loop: true, seconds }); };
-  /** Until the picture of that moment is on the screen: the clock of a video runs ahead when its decoder starts late. */
-  const shown = (v, seconds) => new Promise((r) => { const see = (_, m) => { if (v.ended || m?.mediaTime >= seconds) r(); else v.requestVideoFrameCallback(see); }; v.addEventListener('ended', r, { once: true }); see(); });
+  // While the car charges, every parked pose has a lit loop in place of its still, and the moves between them are lit too.
+  let at = 'home', want = 'home', busy = null, wantLook = look, lit = false, wantLit = false, queued = null;
+  const parked = () => PARKED.includes(at);
+  const rest = async (seconds, from = 0) => {
+    if (parked() && !lit) still(`${at}-${look}`, seconds);
+    else await start(`${parked() ? 'lit-' : ''}${at}-${look}`, { loop: true, from, seconds });
+  };
   /** A clip to its end, unless `stop` says to leave it. */
   const finish = (v, stop) => new Promise((r) => { const see = () => { if (v.ended || stop()) r(); else requestAnimationFrame(see); }; see(); });
+  const settled = () => at === want && look === wantLook && (lit === wantLit || !parked());
   async function run() {
     if (busy) return; busy = {};
     try {
-      while (at !== want || look !== wantLook || queued) {
-        if (queued) { const name = queued; queued = null; if (at === 'vehicle' && want === at) { await finish(await start(`${name}-${look}`, { seconds: 0 }), () => want !== at); await rest(0.1); } continue; }
-        if (at === want) { const t = front.currentTime; look = wantLook; if (PARKED.includes(at)) still(`${at}-${look}`, 0.7); else await start(`${at}-${look}`, { loop: true, from: t % front.duration, seconds: 0.7 }); continue; }
-        if (pose(at) === pose(want)) {
-          at = want;
-          await rest(0.65);
-          continue;
+      while (!settled() || queued) {
+        if (queued) { const name = queued; queued = null; if (at === 'vehicle' && want === at) { await finish(await start(`${name}-${look}`, { seconds: lit ? 0.15 : 0 }), () => want !== at); await rest(lit ? 0.3 : 0.1); } continue; }
+        if (at === want) {
+          // Another theme shows the same moment of the loop
+          const loops = !parked() || (lit && wantLit), from = loops ? front.currentTime % front.duration : 0;
+          look = wantLook; lit = wantLit; await rest(0.7, from); continue;
         }
-        let to = route(pose(at), pose(want)), from = 0, seconds = PARKED.includes(at) ? 0.1 : 0.3;
-        at = pose(at);
+        lit = wantLit;
+        let to = route(at, want), from = 0, seconds = parked() ? (lit ? 0.25 : 0.1) : 0.3;
         for (;;) {
-          const v = await start(`${at}-${to}-${look}`, { from, seconds }), pair = PARKED.includes(at) && PARKED.includes(to);
-          // Turned back on the way: the reversed clip takes over at the same picture
-          await finish(v, () => { v.playbackRate = rate * (route(at, pose(want)) === to || pose(want) === to ? 1 : 1.7); return pair && pose(want) === at && v.currentTime < v.duration - 0.1; });
-          if (pair && pose(want) === at && !v.ended) { from = Math.max(0, v.duration - v.currentTime - 1 / 60); [at, to] = [to, at]; seconds = 0; continue; }
+          const pair = parked() && PARKED.includes(to), v = await start(`${lit && pair ? 'lit-' : ''}${at}-${to}-${look}`, { from, seconds });
+          // Turned back on the way: the opposite clip takes over at the same picture
+          await finish(v, () => { v.playbackRate = rate * (route(at, want) === to || want === to ? 1 : 1.7); return pair && want === at && v.currentTime < v.duration - 0.1; });
+          if (pair && want === at && !v.ended) { from = turned(Math.min(v.currentTime, v.duration)); [at, to] = [to, at]; seconds = 0; continue; }
           break;
         }
         at = to;
-        if (at === want) await rest(PARKED.includes(at) ? 0.15 : 0);
+        if (at === want) await rest(parked() ? (lit ? 0.3 : 0.15) : 0);
       }
     } finally { busy = null; }
-    if (at !== want || look !== wantLook) run();
+    if (!settled()) run();
   }
   const upload = (t, s) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, s); };
   return {
     get state() { return at; }, get resting() { return !busy && PARKED.includes(at) && fade >= 1; }, get busy() { return !!busy; },
-    go(state) { if (state === want) return; want = state; run().catch(console.error); },
+    go(state, charge) { if (state === want && charge === wantLit) return; want = state; wantLit = charge; run().catch(console.error); },
     look(l) { wantLook = l; run().catch(console.error); },
     blink(name) { queued = name; run().catch(console.error); },
     speed(r) { rate = r; front.playbackRate = r; },
     /** seconds: how long the picture before it takes to fade into the clip. */
     async welcome(onUi, uiAt, seconds) {
       while (busy) await new Promise((r) => setTimeout(r, 50));
-      busy = {}; look = wantLook;
+      busy = {}; look = wantLook; lit = wantLit;
       try { const v = await start(`welcome-${look}`, { seconds }); const ui = uiAt[look]; await shown(v, ui); onUi(); await finish(v, () => false); at = want = 'home'; await rest(0.15); } finally { busy = null; run(); }
     },
     first() { still(`home-${look}`, 0); },

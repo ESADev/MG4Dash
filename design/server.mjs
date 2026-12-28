@@ -12,10 +12,10 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
   '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp4': 'video/mp4' };
 const safe = /^[a-z]+(-[a-z]+)*$/, runs = new Map();
 const body = async (req) => { const parts = []; for await (const p of req) parts.push(p); return Buffer.concat(parts); };
-const raw = (url) => ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', url.searchParams.get('size') === '960x360' ? '960x360' : '1920x720'];
+const raw = (url) => ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', url.searchParams.get('size') === '480x180' ? '480x180' : '1920x720'];
 const color = ['-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];
-/** Key frames are close together, because a turned-back move continues in the middle of the reversed clip. */
-const h264 = (url) => ['-c:v', 'libx264', ...(url.searchParams.get('quality') === 'final' ? ['-preset', 'medium', '-crf', '17'] : ['-preset', 'veryfast', '-crf', '23']), '-g', '15', '-bf', '0', '-movflags', '+faststart'];
+/** Key frames are close together, because a turned-back move continues in the middle of the opposite clip. */
+const h264 = (url) => ['-c:v', 'libx264', ...(url.searchParams.get('quality') === 'final' ? ['-preset', 'medium', '-crf', '17', '-g', '15'] : ['-preset', 'ultrafast', '-crf', '20', '-g', '4']), '-bf', '0', '-movflags', '+faststart'];
 const done = async (p) => { const [code] = await once(p, 'close'); if (code) throw new Error(`ffmpeg ${code}`); };
 const file = (name) => path.join(root, 'media', name);
 
@@ -31,7 +31,7 @@ async function render(req, url) {
     return done(p);
   }
   if (url.pathname === '/render/start') {
-    const p = spawn('ffmpeg', [...raw(url), '-r', url.searchParams.get('fps') === '30' ? '30' : '60', '-i', '-', '-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv',
+    const p = spawn('ffmpeg', [...raw(url), '-r', url.searchParams.get('fps') === '15' ? '15' : '60', '-i', '-', '-vf', 'vflip,scale=out_color_matrix=bt709:out_range=tv',
       ...color, ...h264(url), file(`${name}.mp4`)], { stdio: ['pipe', 'ignore', 'inherit'] });
     runs.get(name)?.kill();
     runs.set(name, p);
@@ -44,8 +44,6 @@ async function render(req, url) {
     runs.delete(name);
     p.stdin.end();
     await done(p);
-    const back = url.searchParams.get('back');
-    if (back && safe.test(back)) await done(spawn('ffmpeg', ['-loglevel', 'error', '-y', '-i', file(`${name}.mp4`), '-vf', 'reverse', ...color, ...h264(url), file(`${back}.mp4`)], { stdio: ['ignore', 'ignore', 'inherit'] }));
   }
 }
 

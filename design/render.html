@@ -5,13 +5,13 @@
 // ?look=night|day &quality=draft|final &only=home,drive (names to render again; all without it)
 import { createStage, POSES, ANCHORS } from './stage.js';
 import { clips, FPS, PARKED } from './clips.js';
-const q = new URLSearchParams(location.search), look = q.get('look') || 'night', final = q.get('quality') === 'final', only = q.get('only')?.split(',');
+const q = new URLSearchParams(location.search), look = q.get('look') || 'night', final = q.get('quality') === 'final', fps = final ? FPS : 15, only = q.get('only')?.split(',');
 const post = async (what, data, more = {}) => { const r = await fetch(`/render/${what}?${new URLSearchParams(more)}`, { method: 'POST', body: data }); if (!r.ok) throw new Error(`${what} ${await r.text()}`); };
 const make = (size, soft) => createStage(document.createElement('canvas'), { size, soft });
 try {
   await document.fonts.load("700 100px 'Chakra Petch'");
   // Pictures at rest are always sharp; only the clips have a draft quality
-  const full = await make(1, 2), stage = final ? full : await make(0.5, 1), night = look === 'night' ? 1 : 0, anchors = {};
+  const full = await make(1, 2), stage = final ? full : await make(0.25, 1), night = look === 'night' ? 1 : 0, anchors = {};
   const views = Object.fromEntries(Object.entries(POSES).map(([n, p]) => [n, full.resolve(p)]));
   for (const p of PARKED) {
     full.draw(views[p], { night, lamp: night });
@@ -19,11 +19,11 @@ try {
     await post('still', full.pixels(), { name: `${p}-${look}`, size: full.size });
   }
   await post('anchors', JSON.stringify(anchors), { name: 'anchors' });
-  const list = clips(views, look).filter((c) => !only || only.includes(c.name.replace(`-${look}`, ''))), total = list.reduce((n, c) => n + Math.round(c.seconds * FPS), 0);
+  const list = clips(views, look).filter((c) => !only || only.includes(c.name.replace(`-${look}`, ''))), total = list.reduce((n, c) => n + Math.round(c.seconds * fps), 0);
   let done = 0;
   for (const c of list) {
-    const n = Math.round(c.seconds * FPS), last = c.loop ? n : n - 1;
-    await post('start', '', { name: c.name, size: stage.size, fps: FPS, quality: final ? 'final' : 'draft' });
+    const n = Math.round(c.seconds * fps), last = c.loop ? n : n - 1;
+    await post('start', '', { name: c.name, size: stage.size, fps, quality: final ? 'final' : 'draft' });
     // Ten frames to a parcel, sent while the next ones are drawn (fetch copies the parcel at once)
     const size = stage.pixels().length; let parcel = new Uint8Array(size * 10), k = 0, sent = null;
     for (let i = 0; i < n; i++) {
@@ -32,7 +32,7 @@ try {
       if (++done % 20 === 0) p.textContent = window.progress = `${c.name} ${Math.round(done / total * 100)}%`;
     }
     await sent;
-    await post('end', '', { name: c.name, ...(c.back && { back: c.back }), quality: final ? 'final' : 'draft' });
+    await post('end', '', { name: c.name });
   }
   p.textContent = 'Bitti'; window.finished = true;
 } catch (e) { window.failed = p.textContent = String(e.stack || e); }

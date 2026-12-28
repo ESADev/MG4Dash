@@ -3,21 +3,20 @@ import * as THREE from 'three';
 import { wheel as luxuryWheel } from './wheel.js';
 
 export const W = 1920, H = 720;
-/** The camera is orthographic: parallel edges stay parallel. az: 0 looks at the nose, 90 at the car's left side, 180 at the tail.
- *  h: metres from the top to the bottom of the screen. x, y: where the middle of the car's picture falls. */
-const DRIVE_POSE = { az: 148, el: 27, h: 4.5, x: 960, y: 347, ty: 0.75 };
+/** az: 0 looks at the nose, 90 at the car's left side, 180 at the tail. h: metres from the top to the bottom of the screen at the car.
+ *  fov: the lens. Driving uses a very long one, so that its lines run almost parallel. x, y: where the middle of the car's picture falls.
+ *  sun: turns the lights, so that the long roof light does not mirror itself in the roof seen from above. */
+const DRIVE_POSE = { az: 148, el: 27, h: 4.5, x: 960, y: 347, ty: 0.75, fov: 3 };
 export const POSES = {
-  front: { az: 0, el: 6, h: 2.75, x: 960, y: 370, ty: 0.62 },
-  home: { az: 42, el: 20, h: 4.0, x: 960, y: 325, ty: 0.62 },
-  climate: { az: 20, el: 34, h: 4.4, x: 540, y: 372, ty: 0.7 },
-  energy: { az: 126, el: 22, h: 4.1, x: 680, y: 370, ty: 0.65 },
-  vehicle: { az: 180, el: 89, h: 5.5, x: 705, y: 325, ty: 0.62 },
-  settings: { az: 58, el: 24, h: 4.6, x: 560, y: 360, ty: 0.62 },
+  front: { az: 0, el: 2.5, h: 2.57, x: 960, y: 370, ty: 0.62, fov: 22 },
+  home: { az: 42, el: 7, h: 3.62, x: 960, y: 325, ty: 0.62, fov: 22 },
+  climate: { az: 14, el: 24, h: 3.97, x: 540, y: 372, ty: 0.7, fov: 22 },
+  energy: { az: 126, el: 11, h: 3.81, x: 680, y: 370, ty: 0.65, fov: 22 },
+  vehicle: { az: 180, el: 82, h: 5.4, x: 705, y: 325, ty: 0.62, fov: 22, sun: 0.9 },
+  settings: { az: 58, el: 9, h: 4.28, x: 560, y: 360, ty: 0.62, fov: 22 },
   drive: DRIVE_POSE,
   fast: DRIVE_POSE,
 };
-/** How far away the camera stands. It changes nothing in the picture, it only has to be outside the scene's middle. */
-const AWAY = 60;
 const WHEELS = [[-1, 0.351, -1.271], [1, 0.351, -1.271], [-1, 0.373, 1.459], [1, 0.373, 1.459]];
 export const ANCHORS = {
   fl: WHEELS[0], fr: WHEELS[1], rl: WHEELS[2], rr: WHEELS[3],
@@ -75,6 +74,7 @@ function pieces(v, count) {
 function kindOf({ cell, lo, hi, list }) {
   const front = hi[2] < -1.4, wide = hi[0] - lo[0];
   if (cell === '1,2') return wide < 0.04 && front ? 'rest' : 'paint';
+  if (cell === '14,0' && hi[1] > 1.5) return 'paint'; // the roof panel, black in the model
   if (cell === '7,0') return 'glass';
   if (cell === '0,1') return 'tyre';
   if (cell === '8,0' && front && lo[1] > 0.7) return 'lens';
@@ -237,12 +237,12 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   const big = new THREE.WebGLRenderTarget(W * scale, H * scale, { type: THREE.HalfFloatType, samples: 4 });
   const envs = [studio(renderer, false), studio(renderer, true)];
-  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 260);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, W / H, 0.1, 200);
   const palette = await new THREE.TextureLoader().loadAsync('local/andes_grey.png');
   palette.colorSpace = THREE.SRGBColorSpace; palette.flipY = false; palette.magFilter = palette.minFilter = THREE.NearestFilter; palette.generateMipmaps = false;
   const mats = {
     paint: new THREE.MeshPhysicalMaterial({ color: 0x3d4043, metalness: 0.5, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.16 }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x10171b, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.9, envMapIntensity: 0.25, depthWrite: false }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x10171b, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.9, envMapIntensity: 0.4, depthWrite: false }),
     lens: new THREE.MeshPhysicalMaterial({ color: 0x1a2024, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.3, depthWrite: false }),
     park: strips(),
     lampoff: new THREE.MeshStandardMaterial({ color: 0x59636a, metalness: 0.6, roughness: 0.25 }),
@@ -436,8 +436,10 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   for (const [x, y, z] of WHEELS) for (const dy of [-0.35, 0.35]) outline.push(new THREE.Vector3(x * 0.92, y + dy, z));
   function aim(p, ox = p.ox, oy = p.oy) {
     const a = THREE.MathUtils.degToRad(p.az), e = THREE.MathUtils.degToRad(p.el);
-    camera.top = p.h / 2; camera.bottom = -camera.top; camera.right = camera.top * W / H; camera.left = -camera.right;
-    camera.position.set(-Math.sin(a) * Math.cos(e) * AWAY, p.ty + Math.sin(e) * AWAY, -Math.cos(a) * Math.cos(e) * AWAY);
+    // `lens` is the logarithm of fov: between two poses it changes evenly, and the car keeps its size
+    camera.fov = Math.exp(p.lens ?? Math.log(p.fov)); const away = p.h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    camera.near = Math.max(0.1, away - 30); camera.far = away + 220;
+    camera.position.set(-Math.sin(a) * Math.cos(e) * away, p.ty + Math.sin(e) * away, -Math.cos(a) * Math.cos(e) * away);
     camera.lookAt(0, p.ty, 0);
     camera.setViewOffset(W, H, W / 2 - ox, H / 2 - oy, W, H);
     camera.updateMatrixWorld();
@@ -447,7 +449,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     aim(p, W / 2, H / 2);
     const lo = [9, 9], hi = [-9, -9], v = new THREE.Vector3();
     for (const o of outline) { v.copy(o).project(camera); lo[0] = Math.min(lo[0], v.x); hi[0] = Math.max(hi[0], v.x); lo[1] = Math.min(lo[1], v.y); hi[1] = Math.max(hi[1], v.y); }
-    return { az: p.az, el: p.el, h: p.h, ty: p.ty, ox: p.x - (lo[0] + hi[0]) / 2 * W / 2, oy: p.y + (lo[1] + hi[1]) / 2 * H / 2 };
+    return { az: p.az, el: p.el, h: p.h, ty: p.ty, lens: Math.log(p.fov), sun: p.sun ?? 0, ox: p.x - (lo[0] + hi[0]) / 2 * W / 2, oy: p.y + (lo[1] + hi[1]) / 2 * H / 2 };
   }
   const tint = (into, a, b, n, light) => into.set(a).lerp(new THREE.Color(b), n).multiplyScalar(light), lerp = THREE.MathUtils.lerp;
   /** cam: from resolve(). night, road, fast: 0..1. show: how much of the car has appeared, 0..1. turn: angle of the lights around the car. */
@@ -458,9 +460,8 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.light.value = light; u.mid.value = mid; u.half_.value = half;
     scene.environment = envs[night > 0.5 ? 1 : 0];
     scene.environmentIntensity = lerp(D.env, N.env, night) * light * (0.3 + 0.7 * Math.abs(2 * night - 1));
-    scene.environmentRotation.set(turn + road * .60, 0, 0);
-    // Parallel rays turn a flat window into one even mirror, so it reflects less than real glass
-    mats.glass.clearcoat = lerp(.45, .18, road);
+    scene.environmentRotation.set(turn + cam.sun + road * .60, 0, 0);
+    mats.glass.clearcoat = 1 - road * .82;
     mats.glass.roughness = .05 + road * .16;
     key.intensity = lerp(D.key, N.key, night) * light; shadow.material.opacity = lerp(D.shadow, N.shadow, night);
     mats.park.emissiveIntensity = lamp * 2.6; mats.park.userData.run.value = run;
