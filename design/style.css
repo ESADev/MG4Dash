@@ -109,7 +109,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 .clock{font-size:64px;font-weight:500;letter-spacing:-.01em;line-height:1}
 .player{height:388px;padding:24px;border-radius:30px;background:color-mix(in oklab,var(--c2) 24%,var(--fill));display:flex;flex-direction:column;justify-content:space-between}
 [data-look=day] .player{background:linear-gradient(160deg,color-mix(in oklab,var(--c1) 20%,white),color-mix(in oklab,var(--c2) 12%,white))}
-[data-look=day] :is(.key,.round,.seg,.slide,.player,.auto,.mini .heat):not(.player *,.heat .round,#music *,.sheet .seg,[data-side=media] .round){box-shadow:0 1px 2px #0d273a14,0 10px 26px #0d273a1a}
+[data-look=day] :is(.key,.round,.seg,.slide,.player,.auto):not(.player *,.heat .round,#music *,.sheet .seg,[data-side=media] .round){box-shadow:0 1px 2px #0d273a14,0 10px 26px #0d273a1a}
 .player .row{gap:22px}.player .cover{width:150px;height:150px}.player .bar{height:8px;margin:0}
 .ctl{justify-content:space-between;padding:0 14px}.player .round{background:none!important}.player .ctl [data-a=play]{background:var(--on)!important;color:var(--on-ink)!important}
 .track{min-width:0;text-align:left}.cover{display:block;width:116px;height:116px;flex:none;border-radius:20px;background:linear-gradient(150deg,var(--c1),var(--c2) 75%);position:relative;overflow:hidden;transform:scale(.9);transition:transform .7s var(--out)}
@@ -179,6 +179,9 @@ h2{margin:0;font-size:34px;font-weight:600}
 #music{position:absolute;left:120px;top:0;width:1800px;height:720px;overflow:hidden;container:music/inline-size;visibility:hidden;clip-path:inset(0 0 100% 0);background:var(--ground);transition:clip-path .45s cubic-bezier(.5,0,.3,1),visibility 0s .45s}
 [data-music] #music{visibility:visible;clip-path:inset(0);transition:clip-path .7s cubic-bezier(.3,0,.1,1)}
 #aura{position:absolute;left:-60px;top:-60px;width:calc(100% + 120px);height:840px;filter:blur(20px)}
+/* Beside Android Auto the colours go on under the divider and behind its rounded corners */
+[data-split] #music{overflow:visible;clip-path:inset(0 -60px 100%)}[data-split][data-music] #music{clip-path:inset(0 -60px)}
+[data-split] #aura{left:-120px;width:calc(100% + 240px)}
 #music>div{position:absolute;opacity:0;translate:0 24px;transition:opacity .2s,translate .35s}[data-music] #music>div{opacity:1;translate:0 0;transition:opacity .5s .18s,translate .8s var(--out) .18s}
 #music>.m-cover{opacity:1!important;translate:0 0!important}
 #music .soft{color:color-mix(in oklab,var(--soft) 45%,var(--ink))}
@@ -275,7 +278,7 @@ h2{margin:0;font-size:34px;font-weight:600}
   .mini-ctl [data-a="skip:-1"]{display:grid}
   .mini-ctl .round{background:none!important}.mini-ctl [data-a=play]{background:var(--on)!important;color:var(--on-ink)!important;scale:.92}
   [data-side=climate] .mini{display:grid;grid-template-columns:1fr 1fr;gap:16px 8px}
-  .mini .heat{grid-column:1/-1;border-radius:50px;background:var(--fill)}.mini .heat .round{background:none!important}
+  .mini .heat{grid-column:1/-1;border-radius:50px;background:var(--fill)}[data-look=day] .mini .heat{box-shadow:0 1px 2px #0d273a14,0 10px 26px #0d273a1a}.mini .heat .round{background:none!important}
   /* Five modes: three above, two wider ones below */
   #side [data-seg=mode]{--count:3;grid-template-columns:repeat(6,1fr);column-gap:0}
   #side [data-seg=mode] button{grid-column:span 2}
