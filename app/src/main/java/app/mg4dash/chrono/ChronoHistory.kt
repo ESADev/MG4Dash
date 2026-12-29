@@ -87,7 +87,7 @@ class ChronoHistory(runs: List<ChronoRunData> = emptyList(), records: Map<String
 
     /** The last [n] full times of [kind] in [mph], oldest first (the card's bars). */
     fun lastTimes(kind: ChronoMath.Kind, mph: Boolean, n: Int = KEEP): List<ChronoRunData> =
-        runs.filter { it.kind == kind && it.mph == mph }.take(n).reversed()
+        runs.filter { it.kind == kind && it.mph == mph }.take(n).asReversed()
 
     fun toJson(): String = JSONObject().apply {
         put("runs", JSONArray().apply { runs.forEach { put(enc(it)) } })

@@ -34,8 +34,12 @@ function create() {
         if (now > sourceUntil || m.src === source) {
           source = null;
           const lists = ui.sources, one = [m.title, m.artist, ...m.colors, m.seconds || undefined, m.art || ''];
-          const radio = m.src === 'radio', list = radio && m.stations.length ? m.stations.map((s) => [s.name, s.detail, ...s.colors, undefined, '', s.id]) : [one];
+          const radio = m.src === 'radio'; let list = radio && m.stations.length ? m.stations.map((s) => [s.name, s.detail, ...s.colors, undefined, '', s.id]) : [one];
           let index = radio && m.stations.length ? m.stations.findIndex((s) => s.on) : 0;
+          if (m.src === 'local' && m.tracks?.length) {
+            list = m.tracks.map(([title, artist, seconds]) => [title, artist, ...m.colors, seconds || undefined, '']);
+            index = m.track; list[index] = one;
+          }
           if (index < 0) { list.unshift(one); index = 0; } else if (radio && m.art) list[index][6] = m.art;
           const next = `${m.src}\n${m.title}\n${m.artist}`, put = () => {
             lists[m.src].items = list; S.src = m.src; S.song = index; self.fromText = m.from;

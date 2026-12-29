@@ -238,7 +238,10 @@ h2{margin:0;font-size:34px;font-weight:600}
 .m-tabs{right:60px;top:128px;width:568px}.m-tabs .seg{--count:2;background:color-mix(in srgb,var(--ink) 9%,transparent)!important;box-shadow:none!important}
 [data-radio] .m-list{top:248px;height:448px}
 @keyframes eq{to{transform:scaleY(1)}}
+.m-src{--count:5}.m-top .m-listkey{display:none;margin-left:auto;margin-right:12px}
 @container music (max-width:1200px){
+  [data-local] .m-top .m-listkey{display:grid}
+  [data-local] #music[data-list] .m-list{display:grid!important;left:16px;right:16px;top:112px;height:464px;width:auto;background:var(--ground);z-index:3;opacity:1;translate:0 0}
   .m-list,.m-tabs{display:none!important}
   [data-radio] .m-ctl{gap:10px!important}
   .m-top,.m-info,.m-time,.m-ctl,.m-src{left:24px;right:24px;width:auto}
@@ -258,7 +261,7 @@ h2{margin:0;font-size:34px;font-weight:600}
   .m-ctl{top:348px;gap:4px!important}
   [data-radio] .m-ctl{flex-wrap:wrap;gap:4px!important}.m-ctl .fav{width:100%;border-radius:26px}
   [data-radio][data-music] #music .m-ctl{translate:0 -88px}
-  .m-src{top:480px;--count:2}
+  .m-src{top:480px;--count:3}
   .m-src>i{transform:translate(calc(var(--column)*100%),calc(var(--row)*100%))}
 }
 

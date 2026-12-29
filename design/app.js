@@ -40,6 +40,7 @@ const SOURCES = {
   bt: { name: 'Bluetooth', icon: 'bluetooth', from: 'Telefondan çalıyor', items: [['Gün Batımı', 'Sahil Yolu', '#d8553a', '#7d2350', '#f3b25c', 214], ['Gece Hattı', 'Kuzey Işığı', '#2b6f8f', '#1c2c5e', '#9fe0d2', 187], ['Uzun Yol', 'Dört Mevsim', '#6b7f3a', '#234a3c', '#f0d77a', 243], ['Eski Liman', 'Sahil Yolu', '#8a5a44', '#3b2a3f', '#e9c7a0', 201], ['İlk Kar', 'Kuzey Işığı', '#7f95ab', '#33456b', '#eef3f6', 176]] },
   aa: { name: 'Android Auto', icon: 'navigation', from: 'Android Auto uygulamasından çalıyor', items: [['Yarım Kalan', 'Ada Vapuru', '#a8476f', '#3d2560', '#ffb38a', 198], ['Rüzgâr Payı', 'Ada Vapuru', '#2f8a7a', '#173f55', '#d7ec9a', 225], ['Akşamüstü', 'Mavi Oda', '#c9803a', '#6a2f3c', '#ffe1a6', 233]] },
   usb: { name: 'USB', icon: 'usb', from: 'USB bellekten çalıyor', items: [['Şehir Uyurken', 'Mavi Oda', '#4a5fa8', '#241f4d', '#f2a0b5', 262], ['Son Durak', 'Dört Mevsim', '#b34b3c', '#40202f', '#f6c56b', 219], ['Yayla', 'Taş Köprü', '#4f8f56', '#1f4640', '#e6eea2', 205], ['Dönüş', 'Taş Köprü', '#8c6bb0', '#36285a', '#f0c4de', 190]] },
+  local: { name: 'Yerel', icon: 'hard-drive', from: 'Araç hafızasından çalıyor', items: [['Sabah Yolu', 'Sahil Yolu', '#3f7f8a', '#1c3450', '#d7ec9a', 204], ['Köprüden Önce', 'Mavi Oda', '#8a4f6b', '#2f2348', '#ffc9a0', 231]] },
   radio: { name: 'Radyo', icon: 'radio', from: 'Canlı yayın', items: [['Şehir FM', '94,3 MHz', '#c4513f', '#51222f', '#ffd08a'], ['Kıyı Radyo', '98,8 MHz', '#2e7f9c', '#17375a', '#bfe9e4'], ['Gece Caz', '101,6 MHz', '#8d6a35', '#3b2a35', '#f4d89a'], ['Haber 24', '105,2 MHz', '#5e7486', '#28384a', '#e4ecf0'], ['Anadolu Türkü', '88,4 MHz', '#a8583a', '#4a2a2c', '#f0c98c'], ['Klasik Dalga', '91,6 MHz', '#6b5a93', '#2a2747', '#e3d3f4'], ['Yol Radyo', '96,1 MHz', '#3f8a63', '#1c3f3c', '#d4efb8'], ['Pop Merkez', '103,7 MHz', '#c04a7c', '#4b2150', '#ffc2d0']].sort((a, b) => parseFloat(a[1]) - parseFloat(b[1])) },
 };
 // In the car nothing plays until the car says so
@@ -193,7 +194,7 @@ $('#ui').innerHTML = `
 
 // ── The music player: the whole screen, or the panel beside Android Auto ─────
 $('#music').innerHTML = `<canvas id="aura"></canvas>
-  <div class="m-top"><span class="row soft"><span data-from></span><span data-v="from"></span></span><button class="round" aria-label="Müzikçaları kapat" data-a="music">${ic('chevron-down')}</button></div>
+  <div class="m-top"><span class="row soft"><span data-from></span><span data-v="from"></span></span><button class="round m-listkey" aria-label="Parça listesi" data-a="list">${ic('list-music')}</button><button class="round" aria-label="Müzikçaları kapat" data-a="music">${ic('chevron-down')}</button></div>
   <div class="m-cover"><div class="cover"></div></div>
   <div class="m-info">${song}</div>
   <div class="m-time"><label class="seek"><div class="bar"><i data-time></i></div><input id="seek" type="range" min="0" max="1000" aria-label="Parçadaki yer"></label><div class="row soft"><span data-v="pos"></span><span data-v="len"></span></div></div>
@@ -305,6 +306,7 @@ const mood = () => {
   $$('[data-song]').forEach((e) => { e.textContent = s[e.dataset.song]; });
   $$('[data-from]').forEach((e) => { e.innerHTML = ic(SOURCES[S.src].icon, 28); });
   screen.toggleAttribute('data-radio', S.src === 'radio');
+  screen.toggleAttribute('data-local', S.src === 'local');
   const list = $('.m-list'), radio = S.src === 'radio', rows = shownSongs(), key = `${S.src} ${rows} ${car ? JSON.stringify(items()) : ''}`;
   if (list.dataset.key !== key) {
     // The rows come in one after another only for another list, not when a star changes this one
@@ -411,8 +413,8 @@ function paint() {
   for (const e of $$('[data-only]')) e.classList.toggle('now', e.dataset.only.includes(S.car));
   for (const e of $$('[data-seg]')) $$('button', e).forEach((x, k) => { const on = x.dataset.a.split(':')[1] === S[e.dataset.seg]; x.setAttribute('aria-pressed', on); if (on) {
     e.style.setProperty('--index', k);
-    e.style.setProperty('--column', k % 2);
-    e.style.setProperty('--row', Math.floor(k / 2));
+    e.style.setProperty('--column', k % (e.dataset.seg === 'src' ? 3 : 2));
+    e.style.setProperty('--row', Math.floor(k / (e.dataset.seg === 'src' ? 3 : 2)));
   } });
   for (const e of $$('[data-side]')) {
     e.inert = e.dataset.side !== S.side && panel < ROOMY;
@@ -556,6 +558,8 @@ const DO = {
   },
   none(t, b) { anim($('span', b), [0, -5, 5, -3, 0].map((x) => ({ translate: `${x}px 0` })), 360, 'ease-out'); toast(`${t} bu önizlemede açılmıyor`); },
   appTab: showAppTab,
+  /** The narrow player has no room for the list beside the song: it opens over the cover. */
+  list() { $('#music').toggleAttribute('data-list'); },
   launch(i) { const entry = installed[Number(i)]; if (entry) car?.send('launch', entry.id); },
   /** Choosing Custom opens its settings, choosing it again opens them again. */
   mode(v) { S.mode = v; S.sheet = v === 'Özel'; }, closeSheet() { S.sheet = false; },
@@ -828,7 +832,7 @@ if (car) {
     play() { S.play = !S.play; car.holdPlay(); car.send('play', S.play); },
     skip(d, b) { anim($('.i', b), [{ translate: '0 0' }, { translate: `${Number(d) * 9}px 0` }, { translate: '0 0' }], 420); car.send('skip', Number(d)); },
     src(k) { if (!S.music) DO.music(); if (k === S.src) return; car.holdSource(k); car.fromText = null; car.send('src', k); DO.change(() => { S.src = k; S.song = 0; }, 1); },
-    pick(i) { if (S.src !== 'radio') return; const s = items()[i], d = Number(i) - S.song; if (s?.[7]) car.send('tune', s[7]); if (d) DO.change(() => { S.song = Number(i); }, Math.sign(d)); },
+    pick(i) { if (S.src === 'local') { car.send('localTrack', Number(i)); $('#music').removeAttribute('data-list'); return; } if (S.src !== 'radio') return; const s = items()[i], d = Number(i) - S.song; if (s?.[7]) car.send('tune', s[7]); if (d) DO.change(() => { S.song = Number(i); }, Math.sign(d)); },
     fav(i, b) { const s = items()[i || S.song]; if (s?.[7]) car.send('fav', s[7]); own.fav(i, b); },
     page(p, b) { if (p !== 'phone') return own.page(p, b); anim($('.i', b), RAILMOVE.phone, 620, 'cubic-bezier(.3,.7,.2,1)'); car.send('open', 'Telefon'); },
     none(t) { car.send('open', t); },

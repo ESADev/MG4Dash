@@ -38,7 +38,7 @@ import kotlin.math.roundToInt
 /** The car as the design's page knows it: its state as one JSON, and the page's changes sent to the car. */
 class DesignCar(private val a: Activity, private val say: (String) -> Unit, private val tell: (String) -> Unit) {
     private val prefs = Prefs(a)
-    private val local = LocalMusic(a, say)
+    private val local = LocalMusic
     private var localScan: kotlinx.coroutines.Job? = null
 
     /** What is read from the car itself, apart from [CarBridge.state]; read every two seconds, off the main thread. */
@@ -309,8 +309,8 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
     fun source(src: String, scope: CoroutineScope) {
         localScan?.cancel()
         if (src == "local") {
-            local.select()
-            localScan = scope.launch { local.setTracks(withContext(Dispatchers.IO) { LocalMusic.scan() }) }
+            local.select(a, say)
+            localScan = scope.launch { local.setTracks(withContext(Dispatchers.IO) { local.scan() }) }
             return
         }
         local.close()
@@ -328,7 +328,8 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
 
     fun localTrack(index: Int) { if (local.selected) local.pick(index) }
 
-    fun destroy() { localScan?.cancel(); local.close() }
+    /** A rebuilt screen keeps the music; without this home there is nothing left to stop it with. */
+    fun destroy() { localScan?.cancel(); if (!prefs.designHome) local.close() }
 
     fun tune(id: String, favourite: Boolean) {
         val p = id.split(':'); if (p.size != 5) return

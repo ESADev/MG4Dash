@@ -79,7 +79,7 @@ class SimpleHome(private val a: AppCompatActivity) {
         side.addView(shortcuts.view, kit.lp(-1, kit.dp(BAR), t = GAP))
         val columns = kit.row().apply { isBaselineAligned = false }
         val order = listOf(pane.view, centre, side)
-        (if (right) order.reversed() else order).forEachIndexed { i, v -> columns.addView(v, kit.lp(0, -1, 1f, l = if (i > 0) GAP else 0)) }
+        (if (right) order.asReversed() else order).forEachIndexed { i, v -> columns.addView(v, kit.lp(0, -1, 1f, l = if (i > 0) GAP else 0)) }
         root.addView(columns, kit.lp(-1, 0, 1f))
         // Vertical swipe on the music card: next / previous source (like the other homes)
         SwipeBox.wrap(media.getChildAt(0), vertical = true, horizontal = false) { MediaHub.cycleSource(it) }

@@ -148,7 +148,7 @@ class SimpleDrivingGaugeTest {
         swipe(page, -250f, 10f); assertEquals("sideways is not for the gauges", Gauge.BATTERY, set.now)
         for (left in listOf(Gauge.BATTERY, null)) {
             if (left == null) { swipe(page, 0f, -250f); check(null) }
-            controllers.removeLast().pause().stop().destroy()
+            controllers.removeAt(controllers.lastIndex).pause().stop().destroy()
             val c = Robolectric.buildActivity(VehicleActivity::class.java).setup().visible(); controllers += c; bench.idle(1); a = c.get(); page = PowerGaugeTextTest.gauges(a.window.decorView)!!; check(left)
         }
     }
