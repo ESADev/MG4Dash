@@ -69,8 +69,19 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
         if (!parked() && !PARKED.includes(want)) {
           // Android Auto opened or closed on the way: the scene of the other size goes on from the same moment
           if (beside(at) !== beside(want)) { at = TWIN[at]; await rest(0.45, true); continue; }
-          const to = want;
-          await finish(await start(`${at}-${to}-${look}`, { seconds: 0.25 }), () => PARKED.includes(want));
+          // A speed change can reverse mid-orbit. The return clip has the same camera at 1 - progress.
+          let to = want, from = 0;
+          for (;;) {
+            const v = await start(`${at}-${to}-${look}`, { from, seconds: from ? 0.08 : 0.25 });
+            await finish(v, () => {
+              const stopping = PARKED.includes(want);
+              v.playbackRate = rate * (stopping ? 1.7 : 1);
+              return want === at || want === TWIN[at] || (stopping && (at === 'drive' || at === 'beside'));
+            });
+            if (v.ended) break;
+            from = Math.min(v.duration - 1 / 60, v.duration - v.currentTime);
+            [at, to] = [to, at];
+          }
           at = to; if (!PARKED.includes(want)) await rest(0); continue;
         }
         lit = wantLit;

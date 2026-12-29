@@ -24,7 +24,7 @@
 [data-page=energy] #shade{--left:248px;--right:910px;--bottom:0px;--alpha:.26}
 [data-page=vehicle] #shade{--left:570px;--right:1070px;--bottom:116px;--alpha:.28}
 [data-page=settings] #shade{--left:210px;--right:966px;--bottom:0px;--alpha:.28}
-[data-drive] #shade{--alpha:.4}
+[data-drive][data-fast] #shade{--alpha:.4}
 #shade i{position:absolute;background:var(--shade)}
 #shade i:nth-child(-n+3){opacity:calc(var(--alpha) * (1 - var(--beside,0)));transition:width .85s var(--move),height .85s var(--move)}
 #shade i:nth-child(-n+2){top:0;bottom:0;mask-image:linear-gradient(90deg,#000,#000b 35%,#0005 68%,transparent)}
@@ -107,6 +107,21 @@ h2{margin:0;font-size:34px;font-weight:600}
 
 /* Home */
 .clock{font-size:64px;font-weight:500;letter-spacing:-.01em;line-height:1}
+/* Plugged in, even when charging is paused or the cable is unlocked. */
+.charge-tools{position:relative;height:100px;opacity:0;translate:0 16px;visibility:hidden;transition:opacity .2s,translate .3s,visibility 0s .3s}
+[data-plugged] .charge-tools:not([inert]){visibility:visible;opacity:1;translate:0 0;transition:opacity .35s,translate .6s var(--out)}
+.charge-actions,.charge-editor{display:grid;gap:8px;grid-template-columns:repeat(3,1fr);position:absolute;inset:0;transition:opacity .24s,scale .4s var(--out)}
+.charge-editor{grid-template-columns:1fr 100px}
+.charge-tools>[inert]{opacity:0;scale:.94;pointer-events:none}
+#screen .charge-tools .key{padding:0!important;gap:6px;flex-direction:column;font-size:21px}
+.charge-actions b{font-size:30px;font-weight:600;line-height:38px}
+.charge-actions .run-icon{height:38px;display:grid;place-items:center}
+#screen .charge-tools [data-a=chargeRun]:enabled{background:var(--good)!important;color:#101010}
+#screen[data-charge] .charge-tools [data-a=chargeRun]:enabled{background:#d92d20!important;color:#fff}
+#screen .charge-tools [data-a=chargeRun]:disabled{color:var(--soft)}
+#screen .charge-editor .key{background:var(--on)!important;color:var(--on-ink)}
+.charge-editor .slide>span{padding:0 14px;gap:8px;font-size:21px}
+.charge-editor .slide .i{display:none}
 .player{height:388px;padding:24px;border-radius:30px;background:color-mix(in oklab,var(--c2) 24%,var(--fill));display:flex;flex-direction:column;justify-content:space-between}
 [data-look=day] .player{background:linear-gradient(160deg,color-mix(in oklab,var(--c1) 20%,white),color-mix(in oklab,var(--c2) 12%,white))}
 [data-look=day] :is(.key,.round,.seg,.slide,.player,.auto):not(.player *,.heat .round,#music *,.sheet .seg,[data-side=media] .round){box-shadow:0 1px 2px #00000014,0 10px 26px #0000001a}
@@ -253,6 +268,15 @@ h2{margin:0;font-size:34px;font-weight:600}
 #screen[data-split] #rail{transform:translate3d(-130px,0,0);opacity:0;visibility:hidden}
 #side .side-clock{left:var(--pad);top:40px;font-size:52px}
 #side .close-aa{right:var(--pad);top:16px}
+#side .plug-info{left:var(--pad);top:16px;width:min(256px,100% - 2 * var(--pad) - 116px);font-size:21px}
+.plug-info .row{justify-content:space-between;align-items:baseline}
+.plug-info b{font-size:34px;font-weight:600}
+.plug-info .bar{margin:6px 0 8px}
+#screen[data-split] #side .side-charge{left:var(--pad);right:var(--pad);bottom:256px}
+#screen[data-plugged] #side :is(.status,.side-clock),#screen:not([data-plugged]) #side .plug-info{visibility:hidden;opacity:0;pointer-events:none;transition:opacity .2s,visibility 0s .2s}
+/* Keep the divider's invisible hit area off the outermost charge button. */
+#screen[data-plugged] #grip{clip-path:inset(0 0 0 22px)}
+#screen[data-plugged] #grip[data-left]{clip-path:inset(0 22px 0 0)}
 #side .status{left:var(--pad);right:var(--pad);top:364px;--n:1}
 #side .line{justify-content:space-between;align-items:baseline;margin-bottom:12px}
 #side .line .swap{font-size:38px;white-space:nowrap}
@@ -267,6 +291,15 @@ h2{margin:0;font-size:34px;font-weight:600}
 /* Narrower than its full width every tab is one block of the same height, so nothing around it moves between them */
 @container (width < 600px){
   #side .status{top:272px}
+  #screen[data-split] #side .side-charge{bottom:372px}
+}
+@container (width < 364px){
+  #side .side-charge{--pad:12px}
+}
+@container (width >= 600px){
+  #screen #side .charge-actions .key{flex-direction:row;font-size:24px;gap:12px}
+  #side .charge-editor .slide .i{display:block}
+  #side .charge-editor .slide>span{padding:0 24px;gap:16px;font-size:24px}
 }
 @container (width < 600px) or (width >= 1004px){
   #sidebody .mini{height:216px}
