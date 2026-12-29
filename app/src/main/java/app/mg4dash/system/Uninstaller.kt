@@ -58,7 +58,7 @@ object Uninstaller {
         val p = pm.getPackageInfo(pkg, 0)
         // MATCH_FACTORY_ONLY: the car's own version under the update
         val factory = try { pm.getPackageInfo(pkg, 0x00200000).longVersionCode } catch (_: Exception) { null }
-        keepsData(removalOf(p.applicationInfo.flags), factory, p.longVersionCode)
+        keepsData(removalOf(p.applicationInfo!!.flags), factory, p.longVersionCode)
     } catch (_: Exception) { false }
 
     /** What MG4Dash remembers of a removed app, forgotten (MG4Radio: the version it installed, shown in Settings). */

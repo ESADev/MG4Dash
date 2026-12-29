@@ -28,3 +28,6 @@
 -keep class app.mg4dash.BuildConfig { *; }
 -keepclassmembers class app.mg4dash.** { @android.webkit.JavascriptInterface <methods>; }
 # Kotlin companion objects' names appear in reflection-free code only; nothing else of ours is looked up by name
+
+# GeckoView reads an optional settings file with SnakeYAML, which names desktop Java classes; the app passes no such file
+-dontwarn java.beans.**

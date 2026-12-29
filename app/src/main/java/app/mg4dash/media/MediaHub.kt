@@ -2401,6 +2401,14 @@ object MediaHub {
         retryPlayIfSilent(c.packageName)
     }
 
+    /** Goes to [ms] in the track, for the players that take it (not the radio, the USB player nor Android Auto). */
+    fun seekTo(ms: Long) {
+        val c = current ?: return
+        if (radioShown || usbShown || isAndroidAuto(c.packageName)) return
+        userAction("seek")
+        c.transportControls.seekTo(ms)
+    }
+
     fun next() {
         userAction("next")
         if (radioShown) { radioCommand { SaicRadio.next() }; return }

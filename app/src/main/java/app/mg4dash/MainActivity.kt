@@ -51,6 +51,8 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
     internal lateinit var prefs: Prefs
     internal lateinit var mapCard: MapCard
     private var simpleMode = false
+    /** The launcher's own design, when it is the home shown (with [simpleMode], and no SimpleHome). */
+    private var design: app.mg4dash.design.DesignHome? = null
     internal var mapLayout = false
     private var themeSig = 0
     private var simple: SimpleHome? = null
@@ -88,6 +90,22 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         builtGeneration = app.mg4dash.system.Profiles.generation(this)
         // Heated seats read after the screen was built (app restart): rebuild
         // to show their buttons, instead of waiting for a return to the home screen (#19).
+        if (app.mg4dash.design.DesignHome.wanted(this)) {
+            // The design follows the theme and the car by itself: none of the rebuilds below
+            simpleMode = true
+            aliveMainRef = java.lang.ref.WeakReference(this)
+            val d = app.mg4dash.design.DesignHome(this)
+            design = d
+            setContentView(d.root)
+            d.root.post {
+                LauncherApp.onHomeFirstFrame()
+                app.mg4dash.chrono.ChronoEngine.restorePending(this)
+                app.mg4dash.memo.MemoRecorder.recover(this)
+            }
+            restoreOrOpenPage(savedInstanceState, intent)
+            warmUpStockLauncherIfNeeded()
+            return
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 CarBridge.state.collect { if (CarBridge.heatingKey(this@MainActivity) != builtHeating) recreate() }
@@ -300,6 +318,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
             activeInlinePage = null
         }
         pageDeck?.onHostDestroy()
+        design?.destroy()
         try { unregisterReceiver(callChanged) } catch (_: Exception) {}
         if (isChangingConfigurations && hiddenForMap != null) mapFullOnRecreate = true
         super.onDestroy()
@@ -1051,6 +1070,14 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         app.mg4dash.system.Rescue.notice?.let { app.mg4dash.system.Rescue.notice = null; app.mg4dash.ui.Toasts.show(this, it, long = true) }
         // #196: SAIC home just replaced, MG4Dash still to confirm as the home
         app.mg4dash.system.HomeConfirm.show(this)
+        design?.let {
+            if (!app.mg4dash.design.DesignHome.wanted(this)) { recreate(); return }
+            app.mg4dash.ui.DataAlert.attach(this)
+            activeInlinePage = Dock.Page.HOME
+            Fullscreen.apply(this)
+            return
+        }
+        if (app.mg4dash.design.DesignHome.wanted(this)) { recreate(); return }
         // Home layout changed in the settings: rebuild the screen
         if ((prefs.homeStyle == 1) != simpleMode || (!simpleMode && HomeSlots.layoutOf(prefs) != slotLayout) || Dock.vertical(this) != builtVertical || (builtVertical && Dock.rightSide(this) != builtRight) || prefs.shortcutsMenu != builtShortcuts || prefs.hideTitles != builtHideTitles ||
             CarBridge.heatingKey(this) != builtHeating || (!simpleMode && cardPower != builtCardPower) || (!simpleMode && prefs.cardsOff != builtCardsOff) ||
@@ -1087,6 +1114,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         if (closedForMaintenance) { super.onConfigurationChanged(newConfig); return }
         super.onConfigurationChanged(newConfig)
         // Car day / night change (auto mode): redraw with the other theme
+        if (design != null) { if (app.mg4dash.ui.Themes.signature(this) != themeSig) { themeSig = app.mg4dash.ui.Themes.signature(this); app.mg4dash.ui.Themes.publish(this) }; return }
         if (app.mg4dash.ui.Themes.signature(this) != themeSig) { app.mg4dash.ui.Themes.publish(this); app.mg4dash.ui.Themes.recreateSmooth(this) }
     }
 
@@ -1156,6 +1184,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
             if (intent?.getBooleanExtra(app.mg4dash.ui.CardsEditor.EXTRA_EDIT, false) != true) app.mg4dash.ui.CardsEditor.finish(this)
             if (!wantsPage) showPage(Dock.Page.HOME)
         }
+        design?.let { if (intent?.hasCategory(Intent.CATEGORY_HOME) == true && !wantsPage) it.home(); openRequestedPage(intent); return }
         if (!simpleMode) setMapFullscreen(false)
         val wantsTour = intent?.getBooleanExtra(app.mg4dash.ui.Tutorial.EXTRA_SHOW, false) == true
         val wantsEdit = intent?.getBooleanExtra(app.mg4dash.ui.CardsEditor.EXTRA_EDIT, false) == true
@@ -1898,7 +1927,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
     internal fun panelOver(): Boolean {
         val content = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return false
         // The Simple home has no card binding (25/11: every touch with a menu open crashed it)
-        val home: View? = if (simpleMode) simple?.root else b.root
+        val home: View? = design?.root ?: if (simpleMode) simple?.root else b.root
         for (i in content.childCount - 1 downTo 0) {
             val v = content.getChildAt(i)
             if (v === home) return false

@@ -319,6 +319,8 @@
     <string name="st_home">STARTSCHERM</string>
     <string name="st_info_about">Meer over ‘%1$s’</string>
     <string name="st_home_desc">„SAIC-start vervangen” maakt MG4Dash het startscherm. Er wordt niets verwijderd of gewist: het originele startscherm wordt alleen uitgeschakeld als startscherm en de rest van de auto werkt zoals voorheen (camera, radio, audiobronnen, systeembalk). De Onderhoudsmodus zet het met één tik weer aan, bijvoorbeeld vóór een dealerbezoek.</string>
+    <string name="st_design_home">Nieuw startscherm</string>
+    <string name="st_design_home_desc">Uit: het eigen startscherm van MG4Dash komt terug.</string>
     <string name="st_replace">SAIC-start vervangen</string>
     <string name="st_valet">Onderhoudsmodus</string>
     <string name="st_rescue_note">Vangnet: start MG4Dash niet meer of crasht het meerdere keren achter elkaar, dan herstelt MG4Dash Rescue het bij de volgende start of zet het originele SAIC-startscherm terug.</string>

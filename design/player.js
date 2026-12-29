@@ -1,48 +1,71 @@
-// Plays the rendered clips into one canvas: a frame, a frozen frame to fade from, and a place on the screen.
-// The car's app does the same with a video decoder and one textured rectangle.
+// Plays the rendered clips as plain layers: the picture of now over the one before, which stays while the new one fades in.
+// No WebGL: a car's graphics driver may fail to hand it a video, while every browser can show one.
+import { car } from './car.js';
 import { PARKED, TWIN, beside, reversed, route, turned } from './clips.js';
-const VERT = 'attribute vec2 q; varying vec2 v; void main(){ v=q; gl_Position=vec4(q*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }';
-const FRAG = `precision highp float; varying vec2 v; uniform sampler2D now,was; uniform float fade; uniform vec3 place,placeWas;
-  // Beyond the picture's upper and lower edge its last row goes on, more and more blurred
-  vec3 get(sampler2D t, vec2 u){ float o=max(-u.y,u.y-1.); if(o<=0.) return texture2D(t,u).rgb; vec3 c=vec3(0.); float y=clamp(u.y,.004,.996); for(int i=-5;i<=5;i++) c+=texture2D(t,vec2(clamp(u.x+float(i)*(.004+o*.09),0.,1.),y)).rgb; return c/11.; }
-  vec2 at(vec3 p){ return (v*vec2(1920.,720.)-p.xy)/(p.z*vec2(1920.,720.)); }
-  void main(){ gl_FragColor=vec4(fade>=1.?get(now,at(place)):mix(get(was,at(placeWas)),get(now,at(place)),fade),1.); }`;
+// The ground around a picture that does not fill the screen, in widths and heights of that picture: it stands in the middle of 7 x 5
+const COLS = 7, ROWS = 5, WIDE = 56, HIGH = 40;
+/** What goes on beyond a picture's edges: its last column to the sides; its last row above and below, more and more blurred. */
+function groundOf(picture) {
+  const w = COLS * WIDE, h = ROWS * HIGH, small = new OffscreenCanvas(WIDE, HIGH), r = small.getContext('2d', { willReadFrequently: true });
+  r.imageSmoothingQuality = 'high'; r.drawImage(picture, 0, 0, WIDE, HIGH);
+  const from = r.getImageData(0, 0, WIDE, HIGH).data, out = new OffscreenCanvas(w, h), o = out.getContext('2d'), to = o.createImageData(w, h), unit = (v) => Math.min(1, Math.max(0, v));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = (x + 0.5) / WIDE - (COLS - 1) / 2, v = (y + 0.5) / HIGH - (ROWS - 1) / 2, far = Math.max(0, -v, v - 1), row = Math.round(unit(v) * (HIGH - 1)) * WIDE, n = (y * w + x) * 4, taps = far ? 5 : 0;
+    for (let i = -taps; i <= taps; i++) { const k = (row + Math.round(unit(u + i * (0.004 + far * 0.09)) * (WIDE - 1))) * 4; for (let c = 0; c < 3; c++) to.data[n + c] += from[k + c] / (taps * 2 + 1); }
+    to.data[n + 3] = 255;
+  }
+  o.putImageData(to, 0, 0); return out;
+}
 
-export async function createPlayer(canvas, look, onProgress = () => {}) {
-  const gl = canvas.getContext('webgl', { alpha: false, preserveDrawingBuffer: false }), program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(program, s); }
-  gl.linkProgram(program); gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, 'q'); gl.linkProgram(program); gl.useProgram(program); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  // Until the first picture the canvas has the theme's own ground (in the dark theme the opening starts in black)
-  gl.clearColor(...(look === 'day' ? [0.886, 0.886, 0.886] : [0, 0, 0]), 1); gl.clear(gl.COLOR_BUFFER_BIT);
-  const uni = (n) => gl.getUniformLocation(program, n), U = { now: uni('now'), was: uni('was'), fade: uni('fade'), place: uni('place'), placeWas: uni('placeWas') };
-  const texture = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-  let now = texture(), was = texture(), source = null, fresh = false, fade = 1, fadeTime = 0.2, rate = 1, place = [0, 0, 1], placeWas = place, small = false, smallWas = false, dirty = true;
+export async function createPlayer(stage, look, onProgress = () => {}) {
+  // Until the first picture the stage has the theme's own ground (in the dark theme the opening starts in black)
+  stage.style.background = look === 'day' ? '#e2e2e2' : '#000';
+  const layer = (e, name) => { e.className = name; e.style.opacity = 0; stage.append(e); return e; };
+  const ground = () => layer(Object.assign(document.createElement('canvas'), { width: COLS * WIDE, height: ROWS * HIGH }), 'ground');
+  let now = null, was = null, spare = ground(), other = ground(), fade = 1, fadeTime = 0.2, rate = 1, held = 0, changed = true, shownPlace = '';
 
   // Everything is loaded before the first picture: a tap must never wait for a file
   const files = new Map(), list = await (await fetch('media/list.json')).json(); let got = 0;
   const get = async (name) => { const r = await fetch(`media/${name}`); if (!r.ok) throw new Error(`media/${name}`); const b = await r.blob(); onProgress(++got / list.length); return b; };
-  await Promise.all(list.map(async (name) => files.set(name.replace(/\.\w+$/, name.endsWith('.webp') ? '.still' : ''), name.endsWith('.webp') ? await createImageBitmap(await get(name)) : URL.createObjectURL(await get(name)))));
-  const video = () => Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' });
-  let front = video(), rear = video();
+  const grounds = new Map(), pictureOf = async (name) => {
+    const b = await createImageBitmap(await get(name)), c = layer(Object.assign(document.createElement('canvas'), { width: b.width, height: b.height }), 'picture');
+    grounds.set(name.replace(/\.\w+$/, ''), groundOf(b)); c.getContext('2d').drawImage(b, 0, 0); b.close(); return c;
+  };
+  // The app reads its clips from its own package at once: there they are not copied into memory
+  await Promise.all(list.map(async (name) => files.set(name.replace(/\.\w+$/, name.endsWith('.webp') ? '.still' : ''), name.endsWith('.webp') ? await pictureOf(name) : car ? (onProgress(++got / list.length), `media/${name}`) : URL.createObjectURL(await get(name)))));
+  const video = () => layer(Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }), 'picture');
+  const videos = [video(), video()];
+  let front = videos[0];
+  /** A video nobody sees: the third is made only when a turn comes before the fade is over. */
+  const free = () => videos.find((v) => v !== front && v !== now?.e && v !== was?.e) ?? (videos.push(video()), videos.at(-1));
 
-  /** Takes a new picture source; the one before stays as a frozen frame and fades out. */
-  function take(next, seconds, isSmall = false) {
-    smallWas = small; small = isSmall;
-    [now, was] = [was, now]; source = next; fresh = true; fadeTime = seconds; fade = seconds ? 0 : 1; dirty = true;
+  /** The ground of a clip goes from that of the picture it leaves to that of the one it reaches. */
+  function groundsFor(name) {
+    const l = name.endsWith('day') ? 'day' : 'night', parts = name.replace(/^lit-/, '').split('-').slice(0, -1), find = (n) => grounds.get(`${n}-${l}`) ?? grounds.get(`home-${l}`);
+    return [find(parts[0]), find(parts.at(-1))];
+  }
+  /** Takes a new picture; the one before stays as it is and the new one fades in over it. */
+  function take(e, name, seconds) {
+    if (was && was.e !== e) was.e.style.opacity = 0;
+    was = now; [spare, other] = [other, spare];
+    now = { e, ground: spare, from: groundsFor(name), small: beside(name), mixed: -1 };
+    if (was) { was.e.style.zIndex = 1; was.ground.style.zIndex = 0; was.e.style.opacity = 1; }
+    e.style.zIndex = 3; now.ground.style.zIndex = 2;
+    if (was?.e === e) was = null;
+    fadeTime = seconds; fade = seconds ? 0 : 1; held = 0.25; changed = true;
   }
   const once = (e, name) => new Promise((r) => e.addEventListener(name, r, { once: true }));
   /** from: seconds, or with `part` a part of the clip's length. */
   async function start(name, { loop = false, from = 0, part, seconds = 0.2 } = {}) {
-    const v = rear, url = files.get(name); if (!url) throw new Error(name);
-    if (v.src !== url) { v.src = url; await once(v, 'loadeddata'); }
+    const v = free(), url = files.get(name); if (!url) throw new Error(name);
+    if (v.getAttribute('src') !== url) { v.src = url; await once(v, 'loadeddata'); }
     if (part !== undefined) from = part * v.duration;
     v.loop = loop; v.playbackRate = rate;
     if (Math.abs(v.currentTime - from) > 0.001) { v.currentTime = from; await once(v, 'seeked'); }
-    await v.play(); rear = front; front = v; take(v, seconds, beside(name)); rear.pause();
+    await v.play(); const before = front; front = v; take(v, name, seconds); before.pause();
     return v;
   }
-  const still = (name, seconds) => { front.pause(); take(files.get(`${name}.still`), seconds); };
+  const still = (name, seconds) => { front.pause(); take(files.get(`${name}.still`), name, seconds); };
 
   // While the car charges, every parked pose has a lit loop in place of its still, and the moves between them are lit too.
   let at = 'home', want = 'home', busy = null, wantLook = look, lit = false, wantLit = false, queued = null;
@@ -99,7 +122,6 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
     } finally { busy = null; }
     if (!settled()) run();
   }
-  const upload = (t, s) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, s); };
   return {
     get state() { return at; }, get resting() { return !busy && PARKED.includes(at) && fade >= 1; }, get busy() { return !!busy; },
     go(state, charge) { if (state === want && charge === wantLit) return; want = state; wantLit = charge; run().catch(console.error); },
@@ -115,15 +137,27 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
     first() { still(`home-${look}`, 0); },
     /** Once per frame. placeOf(small): left, top and scale of the picture on the screen; small for the driving views of the panel. */
     draw(dt, placeOf) {
-      const next = [...placeOf(small), ...placeOf(smallWas)], old = [...place, ...placeWas];
-      const live = source && source === front && !front.paused;
-      if (fade < 1) { fade = Math.min(1, fade + dt / fadeTime); dirty = true; }
-      if (next.some((x, i) => Math.abs(x - old[i]) > 1e-4)) { place = next.slice(0, 3); placeWas = next.slice(3); dirty = true; }
-      if (!source || !(live || fresh || dirty)) return;
-      if (live || fresh) { upload(now, source); fresh = false; }
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, was); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, now);
-      gl.uniform1i(U.now, 0); gl.uniform1i(U.was, 1); gl.uniform1f(U.fade, fade * fade * (3 - 2 * fade)); gl.uniform3f(U.place, ...place); gl.uniform3f(U.placeWas, ...placeWas);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); dirty = false;
+      if (!now) return;
+      if (fade < 1) { fade = Math.min(1, fade + dt / fadeTime); changed = true; }
+      // A video may need a moment for its first frame on the screen: the picture before stays under it until then
+      else if (was && (held -= dt) < 0) { was.e.style.opacity = was.ground.style.opacity = 0; was = null; changed = true; }
+      const places = [now, was].map((l) => l && placeOf(l.small)), key = places.join();
+      if (changed || key !== shownPlace) {
+        [now, was].forEach((l, i) => {
+          if (!l) return;
+          const [x, y, s] = places[i], alpha = i ? 1 : fade * fade * (3 - 2 * fade);
+          l.e.style.transform = `translate(${x}px,${y}px) scale(${s})`; l.e.style.opacity = alpha;
+          l.open = x > 0.5 || y > 0.5 || x + 1920 * s < 1919.5 || y + 720 * s < 719.5;
+          l.ground.style.opacity = l.open ? alpha : 0;
+          if (l.open) l.ground.style.transform = `translate(${x}px,${y}px) scale(${s})`;
+        });
+        shownPlace = key; changed = false;
+      }
+      for (const l of [now, was]) if (l?.open) {
+        const part = l.from[0] === l.from[1] || !l.e.duration ? 1 : Math.min(1, l.e.currentTime / l.e.duration);
+        if (Math.abs(part - l.mixed) < 0.02 && l.mixed >= 0) continue; l.mixed = part;
+        const g = l.ground.getContext('2d'); g.globalAlpha = 1; g.drawImage(l.from[0], 0, 0); if (part) { g.globalAlpha = part; g.drawImage(l.from[1], 0, 0); }
+      }
     },
   };
 }

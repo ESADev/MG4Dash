@@ -53,7 +53,7 @@ object Patched {
             inMutable = true
         }
         var b = (if (e.rows > 0) top(context, e.base, e.rows, o) else decode(context, e.base, o)) ?: return null
-        if (!b.isMutable) b = b.copy(b.config, true).also { b.recycle() }
+        if (!b.isMutable) b = b.copy(b.config ?: android.graphics.Bitmap.Config.ARGB_8888, true).also { b.recycle() }
         if (e.mirror) mirror(b)
         e.patch?.let { p ->
             val patch = context.assets.open(DIR + p).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {

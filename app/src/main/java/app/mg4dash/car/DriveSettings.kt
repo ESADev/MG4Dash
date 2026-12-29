@@ -586,6 +586,35 @@ object DriveSettings {
         }
     }
 
+    // ── Custom mode power (MG4Control: CustomDriveScale, setCustomPower): index 0 eco, 1 normal, 2 sport ──
+    private const val SIG_CUSTOM_POWER = 0x2040002
+
+    /** The value for an index: A9 reuses the drive modes' scale (eco 2), the two other routes count from 1. */
+    internal fun customPowerValue(index: Int, route: Route): Int? = if (index in 0..2) index + (if (route == Route.A9) 2 else 1) else null
+
+    fun setCustomPower(index: Int): Boolean {
+        val value = customPowerValue(index, route) ?: return false
+        return when (route) {
+            Route.A9 -> callVsmVoid("setDrivingPowerTrainMode", value)
+            Route.VSM_68 -> callVsmVoid("setElectricPowertrainLevel", value)
+            Route.VPM_133 -> setVpmRecovery(SIG_CUSTOM_POWER, value)
+        }
+    }
+
+    /** The index read, or null when the car does not give one. */
+    fun customPower(): Int? {
+        val direct = when (route) {
+            Route.A9 -> callVsm("getDrivingPowerTrainMode") as? Int
+            Route.VSM_68 -> callVsm("getElectricPowertrainLevel") as? Int
+            Route.VPM_133 -> vpmInt(SIG_CUSTOM_POWER)
+        }
+        val bean = if (route == Route.VSM_68) callVsm("getVehicleSettingStatus")?.let { b ->
+            try { b.javaClass.getMethod("getElectricPowertrainLevel").invoke(b) as? Int } catch (_: Exception) { null }
+        } else null
+        val first = if (route == Route.A9) 2 else 1
+        return listOf(direct, bean).firstNotNullOfOrNull { v -> v?.minus(first)?.takeIf { it in 0..2 } }
+    }
+
     /** Energy saving (Range+) can be set: MG4Control's VSM69 setEnduranceMode (SWI69/131/132), VSM setLongerEndurance (SWI68/165). */
     val enduranceSettable: Boolean get() = route != Route.VPM_133
 

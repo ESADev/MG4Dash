@@ -14,6 +14,9 @@
 #screen button:focus-visible,#screen input:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 #stage,#stage>*{position:absolute;inset:0;width:1920px;height:720px}
 #stage{isolation:isolate}
+#live{isolation:isolate;overflow:hidden}
+#live>*{position:absolute;left:0;top:0;width:1920px;height:720px;transform-origin:0 0;will-change:transform,opacity}
+#live>.ground{left:-5760px;top:-1440px;width:13440px;height:3600px;transform-origin:5760px 1440px}
 #fx{pointer-events:none}
 .i{width:36px;height:36px;display:block;flex:none;background:currentColor;mask:var(--i) center/contain no-repeat;-webkit-mask:var(--i) center/contain no-repeat}
 
@@ -63,11 +66,14 @@ h2{margin:0;font-size:34px;font-weight:600}
 .key.warm:before{background:var(--wash)}.key.warm[aria-pressed=true]{color:var(--wash-ink)!important}
 .heats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 /* Temperature, A/C, Auto and the fan share one box, which grows when the fan shows. The engine sound key stands before it and gives its place back when switched off. */
-#screen{--climate:48px}#screen[data-engine-key]{--climate:188px}
+#screen{--climate:48px;--engine:48px}#screen:is([data-engine-key],[data-profile-key]){--climate:188px}#screen[data-engine-key][data-profile-key]{--climate:328px;--engine:188px}
 .climate-box{padding:12px}
 .climate-box:before{content:"";position:absolute;z-index:-1;inset:0 auto 0 0;width:658px;border-radius:34px;background:color-mix(in srgb,var(--fill) 55%,transparent);transition:width .5s var(--out)}
 [data-manual] .climate-box:before{width:974px}
-#screen [data-page=home]>div>[data-t=engine]{width:124px;height:124px;border-radius:34px}
+#screen [data-page=home]>div>:is([data-t=engine],[data-a=profile]){width:124px;height:124px;border-radius:34px}
+#screen [data-page=home]>div>[data-a=profile]{padding:0 8px!important}
+[data-a=profile]>span:not(.i){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere;font-size:23px;text-align:center}
+#screen:not([data-profile-key]) [data-page=home]>div>[data-a=profile]{display:none}
 #screen:not([data-engine-key]) [data-page=home]>div>[data-t=engine]{display:none}
 .dots{display:flex;gap:5px}.heats .key{flex-direction:column;gap:7px}
 .dots i{width:7px;height:7px;border-radius:4px;background:currentColor;opacity:.28;transition:opacity .3s,width .45s var(--out)}.dots i.on{opacity:1;width:14px}
@@ -262,7 +268,11 @@ h2{margin:0;font-size:34px;font-weight:600}
 .sheet[inert]{opacity:0;pointer-events:none;transform:translateY(-12px) scale(.95);transition:opacity .18s,transform .25s}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;padding-left:12px}.sheet-head b{font-size:30px;font-weight:600}
 .sheet-row{display:grid;grid-template-columns:140px 1fr;align-items:center;gap:8px;padding-left:12px}.sheet .seg{--count:3}
-.engine-sheet .key,.engine-sheet .slide{background:var(--fill)!important}
+.engine-sheet .key,.engine-sheet .slide,.profile-sheet .key:not([aria-pressed=true]){background:var(--fill)!important}
+.page .profile-sheet{top:-12px;height:672px;justify-content:flex-start;gap:14px}.sheet.profile-sheet .seg{--count:2}
+.profile-choice{display:grid;grid-template-columns:1fr 332px;gap:20px;flex:1;min-height:0}.profile-list{display:grid;align-content:start;gap:10px;overflow-y:auto;scrollbar-width:none;border-radius:22px}
+.profile-list .key{padding:0 18px!important;overflow:hidden;text-overflow:ellipsis}.profile-icons{display:grid;grid-template-columns:repeat(3,1fr);align-content:start;gap:10px}.profile-icons .key{padding:0!important}.profile-list p{padding:20px 12px;margin:0;line-height:1.4}
+.energy-row.three{grid-template-columns:repeat(3,1fr)}
 .seg .more{position:absolute;left:50%;top:66px;translate:-50% 0;opacity:.7}.seg button:has(.more){padding-bottom:18px!important}
 .side-sheet{left:var(--pad);right:var(--pad);bottom:16px;height:0;z-index:3}
 .side-sheet .sheet{bottom:0;display:grid;gap:12px;transform-origin:88% 60%}
@@ -379,3 +389,8 @@ h2{margin:0;font-size:34px;font-weight:600}
 #screen.welcome :is(#ui,#shade){opacity:0}#ui{transition:opacity .6s}
 #screen.welcome #ui{transition-duration:.35s}
 @media (prefers-reduced-motion:reduce){#screen *,#screen{transition-duration:.01s!important;transition-delay:0s!important;animation:none!important}}
+/* A real cover or station logo in place of the drawn one */
+.cover.art{background-size:cover;background-position:center}.cover.art:after{display:none}
+/* In the car the app lays Android Auto's own picture on this field */
+[data-app] #auto>:not(#soup),[data-app] #shell,[data-app] #ruler{display:none}
+[data-app],[data-app] body{margin:0;overflow:hidden;background:#000}[data-app] #screen{transform-origin:0 0}

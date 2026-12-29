@@ -1,0 +1,301 @@
+package app.mg4dash.design
+
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.mg4dash.BuildConfig
+import app.mg4dash.system.HomeSwitcher
+import app.mg4dash.system.Log
+import app.mg4dash.system.Prefs
+import app.mg4dash.system.Zorst
+import app.mg4dash.ui.Dock
+import app.mg4dash.ui.EmbeddedApp
+import app.mg4dash.ui.Toasts
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoView
+
+/**
+ * The home screen of the launcher's own design: the page of design/ itself, drawn by a browser engine that comes with
+ * the app (Android's WebView refuses to run with the system uid, and the car's is from 2018). The phone's Android Auto
+ * is laid by the app on the field the page keeps for it. An engine that does not come up gives way to MG4Dash's own home.
+ */
+@SuppressLint("ViewConstructor")
+class DesignHome(private val a: AppCompatActivity) {
+    val root = FrameLayout(a)
+    private val main = Handler(Looper.getMainLooper())
+    private val web = GeckoView(a)
+    private lateinit var server: DesignServer
+    private val car = DesignCar(a, { server.tell("toast", it) }) { server.tell("state", it) }
+    private val auto = AutoField(a, { car.projection != null }) { server.tell("tap", "divider") }
+    private var session: GeckoSession? = null
+    private var alive = false
+    private var failures = 0
+    private var offAt = 0L
+
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            if (i?.action == Intent.ACTION_SCREEN_OFF) offAt = SystemClock.elapsedRealtime()
+            // The car wakes up: its opening plays, as at a start; not after a screen switched off for a moment
+            else if (offAt > 0 && SystemClock.elapsedRealtime() - offAt > WAKE_MS) { offAt = 0; server.tell("welcome", "") }
+        }
+    }
+
+    init {
+        root.setBackgroundColor(Color.BLACK)
+        root.addView(web, FrameLayout.LayoutParams(-1, -1))
+        root.addView(auto, FrameLayout.LayoutParams(-1, -1))
+        web.coverUntilFirstPaint(Color.BLACK)
+        server = DesignServer(a.applicationContext, { m -> main.post { command(m) } }, car::art)
+        server.start()
+        open()
+        a.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
+        a.lifecycleScope.launch {
+            a.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                session?.setActive(true)
+                Zorst.listen(a, this@DesignHome) {}
+                try { coroutineScope { car.run(this) } } finally { Zorst.unlisten(this@DesignHome); session?.setActive(false) }
+            }
+        }
+    }
+
+    private fun open() {
+        alive = false
+        val s = GeckoSession()
+        s.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onCrash(session: GeckoSession) = failed("the page's process crashed")
+            override fun onKill(session: GeckoSession) = failed("the page's process was stopped by Android")
+        }
+        s.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            // Only the design itself is ever shown here
+            override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> =
+                GeckoResult.fromValue(if (request.uri.startsWith("http://localhost:")) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+        }
+        s.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            // The page plays its own silent clips and key sound; it asks for nothing else
+            override fun onContentPermissionRequest(session: GeckoSession, perm: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int> =
+                GeckoResult.fromValue(if (perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE || perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE)
+                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+        }
+        s.open(runtime(a))
+        web.setSession(s)
+        s.loadUri(server.url)
+        session = s
+        main.removeCallbacks(late); main.postDelayed(late, LATE_MS)
+        if (BuildConfig.MOCK) Log.i(TAG, "page at ${server.url}")
+    }
+
+    private val late = Runnable { if (!alive) failed("nothing drawn after ${LATE_MS / 1000} s") }
+
+    private fun failed(why: String) {
+        if (a.isFinishing || a.isDestroyed) return
+        Log.e(TAG, "$why (failure ${failures + 1})")
+        main.removeCallbacks(late)
+        auto.hide()
+        web.releaseSession()?.close(); session = null
+        if (++failures < MAX_FAILURES) { open(); return }
+        Prefs(a).designHome = false
+        Toasts.show(a, "Yeni ekran açılamadı, MG4Dash ekranına dönüldü. Ayarlardan yeniden açabilirsin.", long = true)
+        a.recreate()
+    }
+
+    private fun command(m: JSONObject) {
+        if (a.isDestroyed) return
+        if (!alive) { alive = true; main.removeCallbacks(late); main.postDelayed({ if (alive) failures = 0 }, 120_000); Log.i(TAG, "the page draws") }
+        try {
+            m.optJSONObject("set")?.let { car.set(it, a.lifecycleScope); return }
+            when (m.optString("do")) {
+                "place" -> place(m.getJSONObject("value"))
+                "play" -> car.play(m.getBoolean("value"))
+                "skip" -> if (m.getInt("value") > 0) app.mg4dash.media.MediaHub.next() else app.mg4dash.media.MediaHub.previous()
+                "src" -> car.source(m.getString("value"))
+                "tune" -> car.tune(m.getString("value"), favourite = false)
+                "fav" -> car.tune(m.getString("value"), favourite = true)
+                "profile" -> car.profile(m.getString("value"))
+                "seek" -> car.seek(m.getDouble("value"))
+                "open" -> car.open(m.getString("value"))
+                "stock" -> stock()
+            }
+        } catch (e: Exception) { Log.w(TAG, "command $m: $e") }
+    }
+
+    private fun place(v: JSONObject) {
+        if (!v.getBoolean("on")) { auto.hide(); return }
+        if (!auto.show(car.projection, v)) {
+            // This firmware has no view for another app's screen: Android Auto opens whole, as from MG4Dash's bar
+            server.tell("tap", "split")
+            Dock.openProjection(a)
+        }
+    }
+
+    /** SAIC's own home, as MG4Dash's maintenance mode gives it back. */
+    private fun stock() = app.mg4dash.ui.Windows.confirm(a, "Orijinal MG ekranı", "Orijinal MG ekranına geçilecek. Geri dönmek için ekranın üstünden üç parmağınla aşağı çek ve MG4Dash'e dön düğmesine bas.", "Geç", danger = false) {
+        if (HomeSwitcher.switchToStock(a)) {
+            app.mg4dash.system.ConnectionToggle.restore(a)
+            app.mg4dash.ui.ShortcutsPanel.GlobalStrip.update(a)
+            app.mg4dash.system.Maintenance.restartLight(a)
+        }
+    }
+
+    /** The Home key while home is shown. */
+    fun home() = server.tell("home", "")
+
+    fun destroy() {
+        main.removeCallbacksAndMessages(null)
+        try { a.unregisterReceiver(screen) } catch (_: Exception) {}
+        web.releaseSession()?.close(); session = null
+        server.stop()
+    }
+
+    companion object {
+        private const val TAG = "Design"
+        private const val LATE_MS = 60_000L
+        private const val WAKE_MS = 60_000L
+        private const val MAX_FAILURES = 3
+        @SuppressLint("StaticFieldLeak") private var runtime: GeckoRuntime? = null
+
+        /** Chosen, and the page and its clips are in this package (a build made without them keeps MG4Dash's home). */
+        fun wanted(c: Context): Boolean = Prefs(c).designHome && packed(c)
+        fun packed(c: Context): Boolean = android.os.Build.FINGERPRINT != "robolectric" &&
+            try { c.assets.list("${DesignServer.ROOT}/media").orEmpty().any { it.endsWith(".mp4") } } catch (_: Exception) { false }
+
+        /** One engine for the whole process. Nothing of it asks the network: no safe browsing lists, no reports. */
+        private fun runtime(c: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(c.applicationContext, GeckoRuntimeSettings.Builder()
+            .consoleOutput(true).remoteDebuggingEnabled(false).aboutConfigEnabled(false).webManifest(false)
+            .contentBlocking(ContentBlocking.Settings.Builder().safeBrowsing(ContentBlocking.SafeBrowsing.NONE).antiTracking(ContentBlocking.AntiTracking.NONE).build())
+            .build()).also { runtime = it }
+    }
+}
+
+/** Android Auto's own screen on the page's field, with the field's rounded corners and the divider's button above it. */
+@SuppressLint("ViewConstructor")
+private class AutoField(private val a: AppCompatActivity, private val phone: () -> Boolean, private val swap: () -> Unit) : FrameLayout(a) {
+    private var app: View? = null
+    private var shown: android.content.ComponentName? = null
+    private val over = Over(a)
+    private val drop = Runnable { app?.let { removeView(it) }; app = null; shown = null }
+
+    init { addView(over, LayoutParams(-1, -1)) }
+
+    /** False when another app's screen cannot be shown inside this one. */
+    fun show(target: android.content.ComponentName?, v: JSONObject): Boolean {
+        removeCallbacks(drop)
+        if (app == null || (target != null && target != shown)) {
+            app?.let { removeView(it) }
+            app = if (BuildConfig.MOCK) View(a).apply { setBackgroundColor(Color.rgb(37, 60, 80)) }
+                else target?.let { EmbeddedApp.create(a, it, Intent(Intent.ACTION_MAIN), newSurfaceOnResize = true) }
+            shown = target
+            val view = app ?: return false
+            // Above the page's own surface; the window's other views stay above both
+            (view as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<SurfaceView>().forEach { it.setZOrderMediaOverlay(true) } }
+            addView(view, 0)
+        }
+        val k = (width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) / 1920f
+        val x = v.getInt("x"); val w = v.getInt("w"); val left = v.getBoolean("left")
+        app!!.apply {
+            val p = LayoutParams((w * k).toInt(), LayoutParams.MATCH_PARENT).apply { leftMargin = (x * k).toInt() }
+            val now = layoutParams as? LayoutParams
+            if (now == null || now.width != p.width || now.leftMargin != p.leftMargin) layoutParams = p
+            place(this, true)
+        }
+        over.show(RectF(x * k, 0f, (x + w) * k, 720 * k), left, v.getInt("round") * k, v.getBoolean("day"), v.optString("bubble"), k, v.optString("waiting"))
+        return true
+    }
+
+    /** Its surface goes out of sight but stays: the app inside keeps running at its size. */
+    fun hide() {
+        over.hide()
+        app?.let { place(it, false) }
+        if (!phone()) { removeCallbacks(drop); postDelayed(drop, 3_000) }
+    }
+
+    private fun place(v: View, on: Boolean) {
+        v.translationX = if (on) 0f else EmbeddedApp.AWAY_PX
+        EmbeddedApp.surfaceShown(v, on)
+    }
+
+    private inner class Over(c: Context) : View(c) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val field = RectF(); private var left = false; private var round = 0f; private var day = false; private var bubble = ""; private var k = 1f
+        private var picture: Bitmap? = null; private var fade = 0f; private var on = false
+        private val corners = Path(); private val button = RectF()
+
+        fun show(r: RectF, left: Boolean, round: Float, day: Boolean, bubble: String, k: Float, waiting: String) {
+            // The drifting colours the page showed go on here and give way to the picture
+            if (!on) {
+                picture = try { android.util.Base64.decode(waiting.substringAfter(',', ""), 0).let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (_: Exception) { null }
+                android.animation.ValueAnimator.ofFloat(1f, 0f).apply { duration = 700; addUpdateListener { fade = it.animatedValue as Float; invalidate() } }.start()
+            }
+            on = true; field.set(r); this.left = left; this.round = round; this.day = day; this.bubble = bubble; this.k = k
+            val inner = if (left) r.right else r.left; val way = if (left) -1 else 1
+            corners.reset()
+            for (top in listOf(true, false)) {
+                val y = if (top) r.top else r.bottom; val down = if (top) 1 else -1
+                corners.moveTo(inner, y); corners.lineTo(inner + way * round, y)
+                corners.cubicTo(inner + way * round * 0.448f, y, inner, y + down * round * 0.448f, inner, y + down * round); corners.close()
+            }
+            val middle = if (left) r.right + 12 * k else r.left - 12 * k; val x = (middle - 50 * k).coerceIn(12 * k, 1808 * k)
+            button.set(x, 310 * k, x + 100 * k, 410 * k)
+            invalidate()
+        }
+
+        fun hide() { on = false; bubble = ""; invalidate() }
+
+        override fun onDraw(c: Canvas) {
+            if (!on) return
+            paint.style = Paint.Style.FILL
+            if (fade > 0f) picture?.let { paint.alpha = (fade * 255).toInt(); c.save(); c.clipRect(field); c.drawBitmap(it, null, RectF(field.left - 60 * k, -60 * k, field.right + 60 * k, 780 * k), paint); c.restore() }
+            paint.color = if (day) 0xFFE3E3E3.toInt() else 0xFF101010.toInt()
+            c.drawPath(corners, paint)
+            if (bubble.isEmpty()) return
+            paint.color = if (day) 0xFF171717.toInt() else 0xFFF1F1F1.toInt()
+            c.drawOval(button, paint)
+            paint.color = if (day) 0xFFF7F7F7.toInt() else 0xFF171717.toInt()
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.strokeCap = Paint.Cap.ROUND; paint.strokeJoin = Paint.Join.ROUND
+            c.save(); c.translate(button.centerX() - 20 * k, button.centerY() - 20 * k); c.scale(40 * k / 24, 40 * k / 24)
+            c.drawPath(if (bubble == "swap") SWAP else PANEL, paint)
+            c.restore()
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (!on || bubble.isEmpty() || !button.contains(e.x, e.y)) return false
+            if (e.actionMasked == MotionEvent.ACTION_UP) swap()
+            return true
+        }
+    }
+
+    private companion object {
+        // Lucide's arrow-left-right and columns-2, as on the page
+        val SWAP: Path = androidx.core.graphics.PathParser.createPathFromPathData("M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4")
+        val PANEL: Path = androidx.core.graphics.PathParser.createPathFromPathData("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 3v18")
+    }
+}
