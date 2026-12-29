@@ -23,7 +23,7 @@ const S = { page: 'home', apps: false, split: false, connected: true, look: 'nig
   stations: 'fav', current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: localStorage.getItem('flip') === 'left', sound: localStorage.getItem('sound') !== 'off',
   moving: false, fast: false, fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
   ac: true, oto: true, air: 1, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, sis: false, yuz: true, ayak: false, cam: false,
-  engine: false, cylinders: '4 silindir', engineVol: 50 };
+  engine: false, engineKey: localStorage.getItem('engineKey') !== 'off', cylinders: '4 silindir', engineVol: 50 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A reload keeps the choice made in the form below the screen
 const chosenLook = () => $('[name=look]:checked').value, setLook = (v) => { S.look = root.dataset.look = v; };
@@ -107,8 +107,8 @@ $('#ui').innerHTML = `
   ${at(168, 442, 330, 2, chargeTools)}
   ${at(1440, 36, 432, 2, `<button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button>`)}
   ${at(1440, 172, 432, 3, `<div class="player"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}<span class="from" data-from></span></button><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
-  ${at(168, 584, 1000, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 11, 1)}</div></div>`)}
-  ${at(1291, 584, 581, 5, `<div class="heats">${key('engine', 'engine', '', 'aria-label="Motor sesi"')}${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
+  ${at(168, 572, 124, 4, key('engine', 'engine', '', 'aria-label="Motor sesi"'), 'z-index:1')}
+  ${at(0, 572, 0, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 11, 1)}</div></div><div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`, 'left:var(--climate);width:calc(1752px - var(--climate))').replace('<div style', '<div class="climate-box" style')}
 </section>
 <section class="page" data-page="climate" style="--from:60px">
   ${at(944, 32, 928, 0, `<div class="row" style="justify-content:space-between"><h2>Klima</h2><span class="soft">Dışarısı 9°, içerisi 18°</span></div>`)}
@@ -142,7 +142,7 @@ $('#ui').innerHTML = `
 <section class="page" data-page="vehicle" style="--from:60px">
   ${at(168, 48, 500, 0, '<h2>Araç</h2>')}
   <div class="pressures" style="--n:1"></div>
-  ${at(168, 296, 260, 1, `<button class="key" style="width:100%" data-a="engineSheet" aria-expanded="false">${ic('engine')}Motor sesi</button>`)}
+  ${at(982, 584, 260, 2, `<button class="key" style="width:100%" data-a="engineSheet" aria-expanded="false">${ic('engine')}Motor sesi</button>`)}
   ${at(168, 584, 260, 2, key('sis', FOG, 'Sis farı', 'style="width:100%"'))}
   ${at(550, 636, 310, 2, `<div class="row aux"><span class="row soft">${ic('battery-charging', 32)}Akü</span><b>${tr(auxVoltage)} V</b></div>`)}
   ${at(1300, 36, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', MODES)}${sheet()}${engineSheet()}`, 'z-index:2')}
@@ -152,8 +152,9 @@ $('#ui').innerHTML = `
 <section class="page" data-page="settings" style="--from:60px">
   ${at(1100, 48, 772, 0, '<h2>Sürüş ekranı ayarları</h2>')}
   ${at(1100, 140, 772, 1, `<div class="energy-row">${key('scene', 'car', 'Sürüş animasyonu')}${key('sound', 'volume-2', 'Tuş sesi')}</div>`)}
-  ${at(1100, 264, 772, 2, `${slide('fastAt', 'gauge', 'Hızlı sahneye geçiş', 60, 160, 5)}<p class="soft" style="margin:18px 4px 0;line-height:1.4">Bu hızın üstünde hızlı sürüş sahnesi başlar. Hız 5 km/sa altına düşünce normal sahneye döner.</p>`)}
-  ${at(1100, 492, 772, 3, `<button class="key" style="width:100%" data-a="try">${ic('chevrons-right')}Hızlı sahneyi dene</button>`)}
+  ${at(1100, 256, 772, 2, key('engineKey', 'engine', 'Ana ekranda motor sesi düğmesi', 'style="width:100%"'))}
+  ${at(1100, 372, 772, 2, `${slide('fastAt', 'gauge', 'Hızlı sahneye geçiş', 60, 160, 5)}<p class="soft" style="margin:18px 4px 0;line-height:1.4">Bu hızın üstünde hızlı sürüş sahnesi başlar. Hız 5 km/sa altına düşünce normal sahneye döner.</p>`)}
+  ${at(1100, 576, 772, 3, `<button class="key" style="width:100%" data-a="try">${ic('chevrons-right')}Hızlı sahneyi dene</button>`)}
 </section>
 <section id="side">
   <div class="side-clock clock" data-v="clock"></div>
@@ -313,7 +314,7 @@ function paintEnergy() {
 }
 function paint() {
   const shown = S.split ? 'split' : S.music ? 'music' : S.apps ? 'apps' : S.page;
-  screen.dataset.page = S.page; screen.toggleAttribute('data-split', S.split); screen.toggleAttribute('data-apps', S.apps); screen.toggleAttribute('data-music', S.music); screen.toggleAttribute('data-drive', driving()); $('#music').inert = !S.music || (S.split && !panel); $('#side').inert = !S.split || !panel || S.music; screen.toggleAttribute('data-fast', S.fast && S.car === 'drive'); screen.toggleAttribute('data-manual', !S.oto); screen.toggleAttribute('data-play', S.play);
+  screen.dataset.page = S.page; screen.toggleAttribute('data-split', S.split); screen.toggleAttribute('data-apps', S.apps); screen.toggleAttribute('data-music', S.music); screen.toggleAttribute('data-drive', driving()); $('#music').inert = !S.music || (S.split && !panel); $('#side').inert = !S.split || !panel || S.music; screen.toggleAttribute('data-fast', S.fast && S.car === 'drive'); screen.toggleAttribute('data-manual', !S.oto); screen.toggleAttribute('data-play', S.play); screen.toggleAttribute('data-engine-key', S.engineKey);
   paintEnergy(); screen.toggleAttribute('data-hist', S.hist); $('.history').inert = !S.hist;
   if (!welcoming) player.go(view(), charging() && !reduced);
   if (shown !== 'energy' && !$('#amp-options').inert) setAmpMenu(false);
@@ -517,7 +518,7 @@ screen.addEventListener('click', (e) => {
     const k = t.dataset.t; if (k === 'kam') return toast('360° kamera bu önizlemede açılmıyor');
     S[k] = k === 'kd' || k === 'ks' ? (S[k] + 3) % 4 : !S[k];
     anim($('.i,.s', t), TAP[k] || [{ scale: 1 }, { scale: 1.2 }, { scale: 1 }], 600);
-    if (k === 'kilit') player.blink(S.kilit ? 'lock' : 'unlock'); if (k === 'sound') localStorage.setItem('sound', S.sound ? 'on' : 'off');
+    if (k === 'kilit') player.blink(S.kilit ? 'lock' : 'unlock'); if (k === 'sound') localStorage.setItem('sound', S.sound ? 'on' : 'off'); if (k === 'engineKey') localStorage.setItem('engineKey', S.engineKey ? 'on' : 'off');
   } else return;
   paint();
 });

@@ -61,7 +61,12 @@ h2{margin:0;font-size:34px;font-weight:600}
 .key[aria-pressed=true]:before{clip-path:circle(150% at var(--px,50%) var(--py,50%));opacity:1}
 .key[aria-pressed=true]{color:var(--on-ink)!important}
 .key.warm:before{background:var(--wash)}.key.warm[aria-pressed=true]{color:var(--wash-ink)!important}
-.heats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.heats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;width:432px}
+/* The climate controls share one box. The engine sound key stands before it and gives its place back when switched off. */
+#screen{--climate:48px}#screen[data-engine-key]{--climate:188px}
+.climate-box{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:34px;background:color-mix(in srgb,var(--fill) 55%,transparent)}
+#screen [data-page=home]>div>[data-t=engine]{width:124px;height:124px;border-radius:34px}
+#screen:not([data-engine-key]) [data-page=home]>div>[data-t=engine]{display:none}
 .dots{display:flex;gap:5px}.heats .key{flex-direction:column;gap:7px}
 .dots i{width:7px;height:7px;border-radius:4px;background:currentColor;opacity:.28;transition:opacity .3s,width .45s var(--out)}.dots i.on{opacity:1;width:14px}
 /* Icons with moving parts */
