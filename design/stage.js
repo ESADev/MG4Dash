@@ -300,6 +300,21 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
         vec3 matte=windBackdrop()*(1.-.42*contact);
         matte+=vec3(1.,.04,.025)*tail*tailLight*(.07+.62*accent);
         matte*=1.-vec3(0.,.26,.28)*tailLight*accent;
+        // Glints on the ground give the eye a near, fast reference against the distant gates.
+        // Offset the two sides. Both spacings divide the lap, including at the cut.
+        float side=step(0.,p.x), x=abs(p.x), along=p.z-move;
+        float lane=abs(x-1.68), grain=abs(x-2.27);
+        float pulse=abs(fract(along/9.+side*.37)-.5);
+        float fine=abs(fract(along/4.+side*.61)-.5);
+        float aa=clamp(fwidth(p.z),.02,.9);
+        float edge=(1.-smoothstep(.012,.042,lane))*(1.-smoothstep(.12,.19+aa*.1,pulse));
+        float fleck=(1.-smoothstep(.015,.06,grain))*(1.-smoothstep(.045,.19+aa*.15,fine));
+        float wash=exp(-lane*9.-pulse*5.);
+        float reach=fast*smoothstep(-49.,-12.,p.z)*(1.-smoothstep(8.,15.,p.z));
+        vec3 paint=mix(vec3(.10),vec3(.88),night);
+        vec3 ember=mix(paint,vec3(1.,.045,.018),accent);
+        matte=mix(matte,ember,reach*(edge*mix(.59,.38,night)+wash*.20));
+        matte=mix(matte,paint,fleck*mix(.44,.25,night)*reach);
         color=mix(studio,matte,fast);
         opacity=mix(opacity,1.,fast);
       }
@@ -366,33 +381,32 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     float opacity=mix(mix(.36,.11,night),mix(.44,.16,night),rush);
     gl_FragColor=vec4(tint*light,stroke*tip*ends*over*mix(veil(),1.,.35)*smoothstep(.4,1.,road)*opacity*(1.+.85*red*accent));
   `);
-  // Neon shapes the car shoots through. They stand at uneven distances and do not come from afar: each one flashes up right
-  // before the nose, snaps to its size, and is gone. At speed they draw a trail.
-  // Quiet on purpose: they are seen while driving. Little glow, hardly a flash, and all of it partly see-through.
-  const GATES = [[6, 2], [33, 0], [43, 1], [70, 2], [78, 0], [112, 1], [135, 2], [146, 0], [185, 1]], TRAIL = 6, BIRTH = 5;
+  // Fixed-size gates come out of the distance. Perspective alone makes them expand.
+  const GATES = [[6, 2], [33, 0], [53, 1], [80, 2], [99, 0], [122, 1], [151, 2], [171, 0], [198, 1]], TRAIL = 4;
   const passing = (at, move) => ((((at + move) % LAP) + LAP) % LAP) - LAP / 2;
   const gate = moving(new THREE.PlaneGeometry(1, 1), GATES.length * TRAIL, (i, c) => [GATES[i % GATES.length][1], Math.floor(i / GATES.length) / (TRAIL - 1), GATES[i % GATES.length][0], 0][c], `
     float z=mod(seed.z+move,${LAP}.)-${LAP / 2}.;
-    float born=clamp((z+${BIRTH}.)/2.6,0.,1.);
-    float grow=1.-pow(1.-born,3.);
-    s.w=born; l.z=z;
-    q=vec3(position.xy*8.*mix(.55,1.,grow)+vec2(0.,.95),z-seed.y*3.4*rush);
+    s.w=smoothstep(-90.,-42.,z); l.z=z;
+    q=vec3(position.xy*8.+vec2(0.,.95),z-seed.y*2.4);
   `, `
     vec2 g=l.xy*8.; float d;
     if(s.x<.5) d=length(g)-2.35;
     else if(s.x<1.5) d=max(abs(g.x),abs(g.y))-2.1;
     else d=max(-(g.y+.35),dot(vec2(abs(g.x),g.y+.35),vec2(.8660254,.5)))-1.62;
     d=abs(d);
-    float px=max(fwidth(d),.0001), wide=.036;
-    float line=(1.-smoothstep(wide,wide+px*1.2,d))*min(1.,wide*2.4/px+.35);
-    float halo=exp(-d*mix(9.,5.,night))*mix(.06,.11,night);
-    float gone=1.-smoothstep(front>.5?14.:3.,front>.5?30.:8.,l.z);
-    // A flash at its birth
-    float flash=1.+.25*(1.-smoothstep(.2,1.,s.w));
-    float ghost=s.y>0.?(1.-s.y)*.4*rush:1.;
+    // A short exposure: soften the outline in proportion to how fast it crosses the screen.
+    float px=max(fwidth(d),.0001), near=smoothstep(-34.,5.,l.z);
+    float blur=.27*length(g)/max(2.,cameraPosition.z-p.z);
+    float wide=.048, feather=max(blur,px);
+    float line=(1.-smoothstep(max(0.,wide-feather*.45),wide+feather,d))*min(1.,wide*2./feather+.2);
+    float halo=exp(-d*mix(9.,5.,night))*mix(.07,.10,night);
+    float gone=1.-smoothstep(8.,14.,l.z);
+    float ghost=s.y>0.?(1.-.85*s.y)*.36*near:1.;
     vec3 ink=s.x>1.5?mix(vec3(.80,.10,.08),vec3(1.1,.09,.06),night):mix(vec3(.16),vec3(.72),night);
     ink=mix(ink,vec3(1.1,.045,.025),accent*s.y);
-    gl_FragColor=vec4(ink*mix(1.,flash,night)*light,min(1.,(line+halo*flash))*smoothstep(0.,.5,s.w)*mix(.5,.24,night)*gone*ghost*gates*(open>0.?1.:1.-.7*smoothstep(half_*.72,half_*1.1,abs(pixel().x-mid)))*smoothstep(.35,1.,road));
+    float fade=s.w*mix(.54,.29,night)*gone*ghost*gates;
+    float margin=open>0.?1.:1.-.78*smoothstep(half_*.72,half_*1.1,abs(pixel().x-mid));
+    gl_FragColor=vec4(ink*light,min(1.,line+halo)*fade*margin*smoothstep(.35,1.,road));
   `);
   // The gate that passes lights the roof
   const beam = new THREE.PointLight(0xffffff, 0, 9, 1.6); scene.add(beam);
@@ -468,7 +482,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     mirror.visible = fast < 0.9;
     wind.visible = road > 0.45; gate.visible = road > 0.35 && gates > 0;
     let near = 99, which = 0;
-    for (const [at, shape] of GATES) { const z = passing(at, move); if (z > -BIRTH && Math.abs(z) < Math.abs(near)) { near = z; which = shape; } }
+    for (const [at, shape] of GATES) { const z = passing(at, move); if (Math.abs(z) < Math.abs(near)) { near = z; which = shape; } }
     beam.position.set(0, 3, near); beam.color.set(which === 2 ? 0xff3a28 : 0xffffff); beam.intensity = road * gates * lerp(2, 4, night) * Math.max(0, 1 - Math.abs(near) / 9);
     quad.material.uniforms.show.value = show;
     if (show < 1) {

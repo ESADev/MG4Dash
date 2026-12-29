@@ -22,6 +22,18 @@ export const turned = (seconds) => MOVE * (1 - (1 - (1 - seconds / MOVE) ** SWIF
 const wheel = (m) => -m * 96 * TAU / LAP;
 const closeWheel = (m) => Math.round(wheel(m) / TAU) * TAU - wheel(m);
 
+// Keep the rear axle centred. Suspension and fine road vibration
+// use whole cycles per lap, so position, velocity and acceleration match across the cut.
+function follow(cam, metres, strength = 1) {
+  const t = metres * TAU / LAP, wave = (n, offset) => Math.sin(n * t + offset);
+  const heave = 2.4 * wave(11, 1.2) + 1.6 * wave(29, 2.4) + 1.15 * wave(47, 0.6) + 0.75 * wave(73, 1.9);
+  return { ...cam,
+    el: cam.el + strength * (0.68 * wave(2, 0.8) + 0.32 * wave(3, 0.2) + 0.035 * wave(17, 2)),
+    h: cam.h * (1 + strength * (0.023 * wave(2, -0.3) + 0.009 * wave(5, 0.8))),
+    oy: cam.oy + strength * (9 * wave(3, 0.55) + heave),
+  };
+}
+
 /** views: camera per pose, from the stage. Each clip: name, seconds, at(seconds) giving [camera, options]. */
 export function clips(views, look) {
   const night = look === 'night' ? 1 : 0, lamp = night, list = [];
@@ -33,11 +45,15 @@ export function clips(views, look) {
   }
   // Sweep around the flank, then let the car pull away while the lens tightens.
   // Deceleration follows exactly the same camera path in reverse.
+  const approach = (u) => PUSH * (SLOW * u + (QUICK - SLOW) * way(u));
   const chase = (u) => {
     const orbit = ease(u / 0.6), pull = ease((u - 0.6) / 0.4);
     const cam = orbit < 1 ? mix('home', 'rear', orbit) : mix('rear', 'fast', pull);
-    cam.el += 3 * Math.sin(Math.PI * orbit) ** 2;
-    return cam;
+    const arc = Math.sin(Math.PI * orbit) ** 2, surge = Math.sin(Math.PI * pull) ** 2;
+    cam.el += 3.8 * arc - 1.3 * surge;
+    // The camera falls behind on acceleration, then catches up as the lens settles.
+    cam.h *= 1 + 0.055 * surge;
+    return follow(cam, approach(u) - approach(1), ease((u - 0.38) / 0.49));
   };
   for (const [normal, quick, open] of [['drive', 'fast', 0], ['beside', 'rush', 1]]) {
     const driving = (move, fast, road = 1, angle = wheel(move)) => ({ night, lamp, road, fast, move, angle, open });
@@ -49,18 +65,19 @@ export function clips(views, look) {
       });
       for (const [from, v] of [[normal, SLOW], [quick, QUICK]]) add(`${from}-${p}`, TURN, (t) => {
         const u = t / TURN, e = ease(u), m = v * TURN * (u - way(u));
-        const fast = from === quick, cam = fast && p === 'home' ? chase(1 - u) : mix(fast ? 'fast' : 'home', p, e);
+        const fast = from === quick;
+        const cam = !fast ? mix('home', p, e) : p === 'home' ? chase(1 - u) : follow(mix('fast', p, e), m, 1 - e);
         return [cam, driving(m, fast ? 1 - e : 0, 1 - e, wheel(m) + closeWheel(v * TURN / 2) * e)];
       }, { smooth: from === quick });
     }
     for (const [name, pose, v, fast] of [[normal, 'home', SLOW, 0], [quick, 'fast', QUICK, 1]]) {
-      add(name, LAP / v, (t) => [views[pose], driving(v * t, fast)], { loop: true, smooth: true });
+      add(name, LAP / v, (t) => [fast ? follow(views[pose], v * t) : views[pose], driving(v * t, fast)], { loop: true, smooth: true });
     }
-    for (const [a, b, v, w] of [[normal, quick, SLOW, QUICK], [quick, normal, QUICK, SLOW]]) {
-      const covered = (u) => PUSH * (v * u + (w - v) * way(u));
+    for (const [a, b] of [[normal, quick], [quick, normal]]) {
       add(`${a}-${b}`, PUSH, (t) => {
         const u = t / PUSH, progress = a === normal ? u : 1 - u;
-        return [chase(progress), driving(covered(u) - covered(1), ease(progress))];
+        const move = a === normal ? approach(u) - approach(1) : -approach(1 - u);
+        return [chase(progress), driving(move, ease(progress))];
       }, { smooth: true });
     }
   }
