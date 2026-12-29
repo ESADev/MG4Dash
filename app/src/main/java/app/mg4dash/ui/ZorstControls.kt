@@ -224,7 +224,7 @@ class ZorstControls(c: Context, private val col: (Int) -> Int, private val accen
         private val knob get() = dp(13).toFloat()
         override fun onDraw(cv: Canvas) {
             val w = width.toFloat(); val cy = height / 2f; val th = dp(8).toFloat(); val k = knob
-            val x = k + (w - 2 * k) * pct / 100f
+            val x = k + (w - 2 * k) * pct / 200f
             p.color = col(R.color.button_idle); cv.drawRoundRect(k, cy - th / 2, w - k, cy + th / 2, th / 2, th / 2, p)
             p.color = accent; cv.drawRoundRect(k, cy - th / 2, x, cy + th / 2, th / 2, th / 2, p)
             p.color = accent and 0x55FFFFFF; cv.drawCircle(x, cy, k + dp(6), p)
@@ -234,7 +234,7 @@ class ZorstControls(c: Context, private val col: (Int) -> Int, private val accen
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
             val k = knob
-            fun at() = Math.round(((e.x - k) / (width - 2 * k).coerceAtLeast(1f) * 100f).coerceIn(0f, 100f))
+            fun at() = Math.round(((e.x - k) / (width - 2 * k).coerceAtLeast(1f) * 200f).coerceIn(0f, 200f))
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { dragging = true; parent?.requestDisallowInterceptTouchEvent(true); pct = at(); onMove(pct); invalidate() }
                 MotionEvent.ACTION_MOVE -> { pct = at(); onMove(pct); invalidate() }

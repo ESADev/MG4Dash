@@ -131,7 +131,7 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
             val km = ConsumptionCurve.curves.value.charge.takeLast(50)
             if (km.isNotEmpty()) { put("history", JSONArray(km.chunked(2).map { one(it.average().toFloat()) })); put("historyAvg", one(km.average().toFloat())) }
             put("engine", Zorst.status() == Zorst.Status.RUNNING)
-            put("cylinders", ENGINES.entries.firstOrNull { it.value == zorst?.engine }?.key ?: ""); put("engineVol", zorst?.volume?.takeIf { it in 0..100 } ?: 0)
+            put("cylinders", ENGINES.entries.firstOrNull { it.value == zorst?.engine }?.key ?: ""); put("engineVol", zorst?.volume?.takeIf { it in 0..200 } ?: 0)
             put("profiles", r.profiles?.let { p -> JSONObject().put("names", JSONArray(p.names)).put("first", p.first ?: "").put("note", p.note) } ?: JSONObject.NULL)
             put("media", media(music))
         }

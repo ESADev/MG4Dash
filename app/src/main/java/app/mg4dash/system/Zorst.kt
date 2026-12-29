@@ -245,7 +245,7 @@ object Zorst {
     fun setOverrun(c: Context, overrun: Int) = held(c, "overrun", { it.copy(overrun = overrun) }, { it.overrun == overrun }) {
         send(c, "SET_OVERRUN", mapOf("overrun" to overrun)) }
     fun setVolume(c: Context, volume: Int): Boolean {
-        val v = volume.coerceIn(0, 100)
+        val v = volume.coerceIn(0, 200)
         return held(c, "volume", { it.copy(volume = v) }, { it.volume == v }) { send(c, "SET_VOLUME", mapOf("volume" to v)) }
     }
     fun setProfiles(c: Context, on: Boolean) = held(c, "profiles", { it.copy(profiles = on) }, { it.profiles == on }) {

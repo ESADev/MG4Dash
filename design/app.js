@@ -25,7 +25,7 @@ const S = { page: 'home', apps: false, split: false, connected: true, look: 'nig
   stations: 'fav', current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: localStorage.getItem('flip') === 'left', sound: localStorage.getItem('sound') !== 'off',
   moving: false, fast: false, fastAt: clamp(Number(localStorage.getItem('fastAt')) || 100, 20, 150), scene: true,
   ac: true, oto: true, air: 1, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, sis: false, yuz: true, ayak: false, cam: false,
-  engine: false, engineKey: localStorage.getItem('engineKey') !== 'off', cylinders: '4 silindir', engineVol: 50, profileKey: localStorage.getItem('profileKey') !== 'off', profile: -1, profileTab: '0' };
+  engine: false, engineKey: localStorage.getItem('engineKey') !== 'off', cylinders: '4 silindir', engineVol: 100, profileKey: localStorage.getItem('profileKey') !== 'off', profile: -1, profileTab: '0' };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A reload keeps the choice made in the form below the screen
 const chosenLook = () => $('[name=look]:checked').value, setLook = (v) => { S.look = root.dataset.look = v; };
@@ -72,7 +72,7 @@ const sheet = () => `<div class="sheet" role="group" aria-label="Özel mod ayarl
 const CYLINDERS = ['4 silindir', '6 silindir', 'V8'];
 const engineSheet = () => `<div class="sheet engine-sheet" role="group" aria-label="Motor sesi ayarları" inert><div class="sheet-head"><b>Motor sesi</b><button class="round" aria-label="Motor sesi ayarlarını kapat" data-a="closeSheet">${ic('x')}</button></div>
   <button class="key" data-t="engine">${ic('power')}<span data-v="engine"></span></button>
-  ${seg('cylinders', CYLINDERS)}${slide('engineVol', 'volume-2', 'Ses düzeyi', 0, 100, 5)}</div>`;
+  ${seg('cylinders', CYLINDERS)}${slide('engineVol', 'volume-2', 'Ses düzeyi', 0, 200, 5)}</div>`;
 // The profile key: MG4Control's own profiles, two of them in turn. Each shows its name or, when one is chosen, an icon.
 const PROFILE_ICONS = [['', 'İsim'], ['leaf', 'Yaprak'], ['rocket', 'Roket'], ['house', 'Ev'], ['briefcase', 'İş'], ['route', 'Yol'], ['snowflake', 'Kar'], ['users', 'Aile'], ['star', 'Yıldız']];
 const profileNames = () => (car ? car.profiles?.names ?? [] : ['Konfor', 'Ekonomi', 'Spor', 'Kış', 'Uzun yol']);
@@ -282,7 +282,7 @@ const V = { date: () => new Date().toLocaleDateString('tr-TR', { day: 'numeric',
   }, kw: () => (!charging() ? '' : !car ? `${tr(acPower[S.current])} kW` : car.kw == null ? '' : `${tr(car.kw)} kW`) };
 /** A fill slides in under its rounded frame. Scaling it would squeeze its round end. */
 const filled = (part) => `translateX(${(part - 1) * 100}%)`;
-const RANGE = { fan: [0, 11], limit: [40, 100], fastAt: [20, 150], engineVol: [0, 100] };
+const RANGE = { fan: [0, 11], limit: [40, 100], fastAt: [20, 150], engineVol: [0, 200] };
 const number = (t) => parseFloat(t.replace(/[^\d,]/g, '').replace(',', '.'));
 /** Only the characters that change move: upwards when the value grows, downwards when it falls. */
 function roll(e, text) {

@@ -168,7 +168,7 @@ class ZorstTest {
         Zorst.setInduction(ctx, 1, 2)
         Zorst.setInduction(ctx, 0, 1)
         Zorst.setOverrun(ctx, 3)
-        Zorst.setVolume(ctx, 140)
+        Zorst.setVolume(ctx, 240)
         Zorst.setProfiles(ctx, false)
         val i = sent()
         i.forEach { assertEquals(Zorst.RECEIVER, it.component!!.className) }
@@ -177,7 +177,7 @@ class ZorstTest {
         assertEquals(1, i[1].extras!!.get("induction")); assertEquals(2, i[1].extras!!.get("style"))
         assertEquals(0, i[2].extras!!.get("induction")); assertFalse("no style for NA", i[2].hasExtra("style"))
         assertEquals("Int, not a string", 3, i[3].extras!!.get("overrun"))
-        assertEquals("0..100", 100, i[4].extras!!.get("volume"))
+        assertEquals("0..200", 200, i[4].extras!!.get("volume"))
         assertEquals(false, i[5].extras!!.get("profiles"))
         assertEquals("com.mg4.zorst.action.GET_STATE", Zorst.intent("GET_STATE").action)
         assertTrue(Zorst.intent("GET_STATE").extras == null)
