@@ -143,7 +143,7 @@ $('#ui').innerHTML = `
   ${at(168, 48, 500, 0, '<h2>Araç</h2>')}
   <div class="pressures" style="--n:1"></div>
   ${at(168, 296, 260, 1, `<button class="key" style="width:100%" data-a="engineSheet" aria-expanded="false">${ic('engine')}Motor sesi</button>`)}
-  ${at(168, 584, 260, 2, key('sis', FOG, 'Arka sis farı', 'style="width:100%"'))}
+  ${at(168, 584, 260, 2, key('sis', FOG, 'Sis farı', 'style="width:100%"'))}
   ${at(550, 636, 310, 2, `<div class="row aux"><span class="row soft">${ic('battery-charging', 32)}Akü</span><b>${tr(auxVoltage)} V</b></div>`)}
   ${at(1300, 36, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', MODES)}${sheet()}${engineSheet()}`, 'z-index:2')}
   ${at(1300, 198, 572, 2, `<div class="group-title">Geri kazanım</div>${seg('regen', ['Düşük', 'Orta', 'Yüksek', 'Oto'])}`)}

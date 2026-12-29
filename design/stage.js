@@ -1,13 +1,13 @@
 // The car's studio: one car, two lights (day and night), one camera pose per screen.
 import * as THREE from 'three';
 import { wheel as luxuryWheel } from './wheel.js';
-import { OVERSCAN, HOME_Y, LAP, QUICK_LAP } from './clips.js';
+import { OVERSCAN, HOME_Y, LAP, QUICK_LAP, VIEW } from './clips.js';
 
 export const W = 1920, H = 720;
 /** az: 0 looks at the nose, 90 at the car's left side, 180 at the tail. h: metres from the top to the bottom of the screen at the car.
  *  fov: vertical field of view. x, y: where the middle of the car's picture falls.
  *  sun: turns the lights, so that the long roof light does not mirror itself in the roof seen from above. */
-const home = { az: 42, el: 7, h: 3.62, x: 960, y: HOME_Y, ty: 0.62, fov: 22 };
+const home = { ...VIEW.home, x: 960, y: HOME_Y, ty: 0.62 };
 const rear = { ...home, az: 180, el: 5 };
 export const POSES = {
   front: { az: 0, el: 2.5, h: 2.57, x: 960, y: 370, ty: 0.62, fov: 22 },
@@ -15,7 +15,7 @@ export const POSES = {
   climate: { az: 14, el: 24, h: 3.97, x: 540, y: 372, ty: 0.7, fov: 22 },
   energy: { az: 126, el: 11, h: 3.81, x: 680, y: 370, ty: 0.65, fov: 22 },
   vehicle: { az: 180, el: 82, h: 5.4, x: 705, y: 325, ty: 0.62, fov: 22, sun: 0.9 },
-  fast: { ...rear, h: 5.5, fov: 14 },
+  fast: { ...rear, ...VIEW.fast },
   settings: { az: 58, el: 9, h: 4.28, x: 560, y: 360, ty: 0.62, fov: 22 },
 };
 const WHEELS = [[-1, 0.351, -1.271], [1, 0.351, -1.271], [-1, 0.373, 1.459], [1, 0.373, 1.459]];
@@ -257,6 +257,12 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     p.position.set(0, y, (s < 0 ? Math.min(a.z, b.z) : Math.max(a.z, b.z)) + s * 0.012); if (s < 0) p.rotation.y = Math.PI;
     car.add(p);
   }
+  // The body leans on its springs, the wheels stay on the road. It turns about a point low between the axles.
+  const bodies = [car, mirror].map((g) => {
+    const body = new THREE.Group(), pivot = new THREE.Group(); body.position.set(0, 0.35, 0.3); pivot.position.copy(body.position).negate();
+    for (const m of [...g.children]) if (!wheels.includes(m)) pivot.add(m);
+    body.add(pivot); g.add(body); return body;
+  });
   mirror.scale.y = -1;
   scene.add(car, mirror);
 
@@ -454,8 +460,9 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     camera.fov = Math.exp(p.lens ?? Math.log(p.fov)); const away = p.h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     camera.near = Math.max(0.1, away - 30); camera.far = away + 220;
     camera.position.set(-Math.sin(a) * Math.cos(e) * away, p.ty + Math.sin(e) * away, -Math.cos(a) * Math.cos(e) * away);
-    // Left behind by the car, the camera and what it looks at stand further back on the road
-    const lag = p.lag ?? 0; camera.position.z += lag; camera.lookAt(0, p.ty, lag);
+    camera.lookAt(0, p.ty, 0);
+    // The gimbal follows the car a moment late
+    if (p.pan || p.tilt) { camera.rotateY(THREE.MathUtils.degToRad(p.pan)); camera.rotateX(THREE.MathUtils.degToRad(p.tilt)); }
     // Extend the frame around the parked car without moving the camera, even on a narrow panel.
     camera.setViewOffset(W, H, W / 2 - ox - (margin - 1) * W / 2, H / 2 - oy - (margin - 1) * HOME_Y, W * margin, H * margin);
     camera.updateMatrixWorld();
@@ -465,16 +472,18 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     aim(p, W / 2, H / 2);
     const lo = [9, 9], hi = [-9, -9], v = new THREE.Vector3();
     for (const o of outline) { v.copy(o).project(camera); lo[0] = Math.min(lo[0], v.x); hi[0] = Math.max(hi[0], v.x); lo[1] = Math.min(lo[1], v.y); hi[1] = Math.max(hi[1], v.y); }
-    return { az: p.az, el: p.el, h: p.h, ty: p.ty, lag: 0, lens: Math.log(p.fov), sun: p.sun ?? 0, ox: p.x - (lo[0] + hi[0]) / 2 * W / 2, oy: p.y + (lo[1] + hi[1]) / 2 * H / 2 };
+    return { az: p.az, el: p.el, h: p.h, ty: p.ty, pan: 0, tilt: 0, lens: Math.log(p.fov), sun: p.sun ?? 0, ox: p.x - (lo[0] + hi[0]) / 2 * W / 2, oy: p.y + (lo[1] + hi[1]) / 2 * H / 2 };
   }
   const tint = (into, a, b, n, light) => into.set(a).lerp(new THREE.Color(b), n).multiplyScalar(light), lerp = THREE.MathUtils.lerp;
-  /** cam: from resolve(). night, road, fast: 0..1. show: how much of the car has appeared, 0..1. turn: angle of the lights around the car. */
-  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, phase = -1, show = 1, open = 0, mid = 960, half = 460, slip = [0, 0, 0] } = {}) {
+  /** cam: from resolve(). night, road, fast: 0..1. show: how much of the car has appeared, 0..1. turn: angle of the lights around the car.
+   *  pitch: degrees the nose rises. */
+  function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, phase = -1, show = 1, open = 0, mid = 960, half = 460, slip = [0, 0, 0], pitch = 0 } = {}) {
     const D = LOOK.day, N = LOOK.night;
     const margin = open ? OVERSCAN : 1, gates = THREE.MathUtils.smoothstep(fast, 0.2, 0.75);
     aim(cam, cam.ox, cam.oy, margin);
-    const place = (z) => new THREE.Vector3(0, cam.ty, z).project(camera).x * W / 2;
-    u.aside.value = cam.lag ? place(0) - place(cam.lag) : 0;
+    // How far the car stands from the place the framing meant for it
+    u.aside.value = 0;
+    if (cam.pan) { const place = () => new THREE.Vector3(0, cam.ty, 0).project(camera).x * W / 2, at = place(); aim({ ...cam, pan: 0 }, cam.ox, cam.oy, margin); u.aside.value = at - place(); aim(cam, cam.ox, cam.oy, margin); }
     us.accent.value = 1 - THREE.MathUtils.smoothstep(camera.fov, POSES.fast.fov, POSES.rear.fov);
     tint(u.zenith.value, D.zenith, N.zenith, night, light); tint(u.horizon.value, D.horizon, N.horizon, night, light); tint(u.floor.value, D.floor, N.floor, night, light);
     u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.pixelSize.value = 2 * margin * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (H * scale); u.rush.value = 0.28 + 0.72 * fast; u.front.value = THREE.MathUtils.smoothstep(Math.cos(THREE.MathUtils.degToRad(cam.az)), -0.35, 0.35); u.gates.value = gates; u.open.value = open; u.light.value = light; u.mid.value = mid; u.half_.value = half;
@@ -487,6 +496,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     mats.park.emissiveIntensity = lamp * 2.6; mats.park.userData.run.value = run;
     const red = Math.max(lamp * 1.5, fast * (1 - night) * 1.2); mats.tail.emissiveIntensity = red; u.tail.value = red * light * 0.3;
     for (const m of wheels) m.rotation.x = angle;
+    for (const b of bodies) b.rotation.x = THREE.MathUtils.degToRad(pitch);
     ground.material.uniforms.phase.value = phase;
     if (phase >= 0 || padLights[0].parent) {
       for (const led of padLights) {

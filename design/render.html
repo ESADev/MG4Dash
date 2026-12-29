@@ -23,13 +23,26 @@ try {
   const rate = (c) => (final ? FPS : c.smooth ? 30 : 15);
   const list = clips(views, look).filter((c) => !only || only.includes(c.name.replace(`-${look}`, ''))), total = list.reduce((n, c) => n + Math.round(c.seconds * rate(c)), 0);
   let done = 0;
+  // A real shutter stays open for a while: what moves during it is the mean of what it saw
+  const SEEN = 10, sum = new Uint16Array(stage.pixels().length), mean = new Uint8Array(sum.length);
+  const shot = (c, t, open) => {
+    if (!open) { stage.draw(...c.at(t)); return stage.pixels(); }
+    sum.fill(0);
+    for (let j = 0; j < SEEN; j++) {
+      const s = t + ((j + 0.5) / SEEN - 0.5) * open;
+      stage.draw(...c.at(c.loop ? s : Math.min(c.seconds, Math.max(0, s)))); const seen = stage.pixels();
+      for (let n = 0; n < sum.length; n++) sum[n] += seen[n];
+    }
+    for (let n = 0; n < sum.length; n++) mean[n] = sum[n] / SEEN + 0.5;
+    return mean;
+  };
   for (const c of list) {
     const fps = rate(c), n = Math.round(c.seconds * fps), last = c.loop ? n : n - 1;
     await post('start', '', { name: c.name, size: stage.size, fps, quality: final ? 'final' : 'draft' });
     // Ten frames to a parcel, sent while the next ones are drawn (fetch copies the parcel at once)
     const size = stage.pixels().length; let parcel = new Uint8Array(size * 10), k = 0, sent = null;
     for (let i = 0; i < n; i++) {
-      stage.draw(...c.at(c.seconds * i / last)); parcel.set(stage.pixels(), size * k++);
+      parcel.set(shot(c, c.seconds * i / last, c.shutter / fps), size * k++);
       if (k === 10 || i === n - 1) { await sent; sent = post('frame', parcel.subarray(0, size * k), { name: c.name }); k = 0; }
       if (++done % 20 === 0) p.textContent = window.progress = `${c.name} ${Math.round(done / total * 100)}%`;
     }
