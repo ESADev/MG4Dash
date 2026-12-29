@@ -14,6 +14,9 @@ export const LAP = 216, QUICK_LAP = 2 * LAP;
 /** One curve: at rest, gathers pace, at rest. And the way covered under it. */
 const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t ** 3 * (10 - 15 * t + 6 * t * t); };
 const way = (t) => t ** 4 * (2.5 - 3 * t + t * t);
+/** A launch: gathers pace at once, most of it early, and a long soft landing. And the way covered under it. */
+const launch = (t) => { t = Math.min(1, Math.max(0, t)); return 1 - (1 - t) ** 3 * (1 + 3 * t); };
+const launched = (t) => t - 0.4 + (1 - t) ** 4 - 0.6 * (1 - t) ** 5;
 /** Between parked poses: most of the way comes early, as with the interface's own moves. */
 const swift = (t) => ease(1 - (1 - t) ** SWIFT);
 /** The second of the opposite clip that shows the same picture. */
@@ -47,18 +50,18 @@ export function clips(views, look) {
   for (const [lit, glow] of [['', () => ({})], ['lit-', (t) => ({ phase: t / 4 })]]) for (const a of PARKED) for (const b of PARKED) {
     if (a !== b) add(`${lit}${a}-${b}`, MOVE, (t) => [mix(a, b, swift(t / MOVE)), { night, lamp, ...glow(t) }]);
   }
-  // One continuous drone move: the turn runs into a long pull. The car keeps getting smaller although the lens tightens;
+  // One continuous drone move: the car is already pulling away while the camera swings in behind it. The car keeps getting smaller although the lens tightens;
   // the camera catches up a little on the way and falls behind again.
-  const approach = (u) => PUSH * (SLOW * u + (QUICK - SLOW) * way(u));
+  const approach = (u) => PUSH * (SLOW * u + (QUICK - SLOW) * launched(u));
   const slowing = (u) => EASE_OFF * (QUICK * u - (QUICK - SLOW) * way(u));
   const chase = (q) => {
-    const cam = mix('home', 'fast', ease(q / 0.42)), a = views.home, b = views.fast, chasing = q - 0.045 * Math.sin(4 * Math.PI * q);
-    cam.h = a.h + (b.h - a.h) * ease((chasing - 0.04) / 0.96);
-    cam.lens = a.lens + (b.lens - a.lens) * ease((q - 0.12) / 0.88);
+    const cam = mix('home', 'fast', launch(q / 0.32)), a = views.home, b = views.fast, chasing = q + 0.05 * Math.sin(TAU * q);
+    cam.h = a.h + (b.h - a.h) * launch(chasing);
+    cam.lens = a.lens + (b.lens - a.lens) * launch((q - 0.05) / 0.95);
     return cam;
   };
   /** Speed, 0..1, along that path, and how much of the fast scene is there. */
-  const pace = (q) => ease(q), scene = (q) => ease(q / 0.6);
+  const pace = launch, scene = (q) => launch(q / 0.45);
   for (const [normal, quick, open] of [['drive', 'fast', 0], ['beside', 'rush', 1]]) {
     const driving = (move, fast, road = 1, angle = wheel(move)) => ({ night, lamp, road, fast, move, angle, open });
     const departure = SLOW * TURN / 2;

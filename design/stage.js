@@ -204,7 +204,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true });
   renderer.setSize(w, h, false);
   renderer.toneMapping = THREE.NeutralToneMapping;
-  const big = new THREE.WebGLRenderTarget(W * scale, H * scale, { type: THREE.HalfFloatType, samples: 4 });
+  const big = new THREE.WebGLRenderTarget(W * scale, H * scale, { depthTexture: new THREE.DepthTexture(W * scale, H * scale), type: THREE.HalfFloatType, samples: 4 });
   const envs = [studio(renderer, false), studio(renderer, true)];
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, W / H, 0.1, 200);
   const palette = await new THREE.TextureLoader().loadAsync('local/andes_grey.png');
@@ -383,16 +383,17 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   `);
   // Gates come out of the distance. Perspective alone makes them expand.
   // Each: metre of the quick lap at which it meets the car, shape (ring, square, triangle), size, and pace against the car. All share one axis.
-  // 1 stands still, above 1 comes towards us, below 1 flees and is overtaken anyway. Each one passes once per quick lap.
-  const GATES = [[12, 2, 1.05, 1], [49, 1, 1.7, 0.7], [71, 0, 1.15, 1.3], [128, 2, 1.5, 1], [166, 0, 2, 0.62],
-    [214, 1, 0.82, 1.4], [233, 2, 1.9, 1], [297, 0, 0.85, 1.5], [338, 1, 1.4, 0.75], [396, 0, 1.45, 1]], TRAIL = 4;
+  // 1 would stand still; all of them rush towards us, each at a pace of its own, or they would seem slow beside the lines. Each one passes once per quick lap.
+  const GATES = [[5, 2, 1.05, 3], [31, 1, 1.7, 2.4], [46, 0, 1.15, 3.6], [77, 2, 1.5, 2.8], [92, 0, 2, 2.2], [121, 1, 0.82, 3.8], [139, 2, 1.9, 3],
+    [168, 0, 0.85, 4], [176, 1, 1.4, 2.6], [207, 0, 1.45, 3.2], [229, 2, 1.15, 3.7], [243, 1, 2, 2.5], [272, 0, 0.95, 3.4], [281, 2, 1.7, 2.3],
+    [312, 0, 1.8, 3], [333, 1, 1, 3.9], [347, 2, 1.3, 2.7], [371, 0, 1.2, 3.5], [396, 1, 1.6, 2.9], [414, 2, 0.98, 3.3]], TRAIL = 4;
   const passing = (at, pace, move) => { const lap = QUICK_LAP * pace, z = (move - at) * pace + lap / 2; return ((z % lap) + lap) % lap - lap / 2; };
   const gate = moving(new THREE.PlaneGeometry(1, 1), GATES.length * TRAIL, (i, c) => { const [at, shape, size, pace] = GATES[i % GATES.length]; return [shape + 4 * Math.floor(i / GATES.length), pace, at, size][c]; }, `
     // Two values share a number where four are not enough
     float shape=mod(seed.x,4.), trail=floor(seed.x/4.)/${TRAIL - 1}., size=seed.w;
     float lap=${QUICK_LAP}.*seed.y, z=mod((move-seed.z)*seed.y+lap*.5,lap)-lap*.5;
-    s=vec4(shape,trail,size,smoothstep(-125.,-60.,z)); l.z=z;
-    q=vec3(position.xy*8.*size+vec2(0.,.95),z-trail*4.5*seed.y);
+    s=vec4(shape,trail,size,smoothstep(-172.,-105.,z)); l.z=z;
+    q=vec3(position.xy*8.*size+vec2(0.,.95),z-trail*2.2*seed.y);
   `, `
     vec2 g=l.xy*8.; float d;
     if(s.x<.5) d=length(g)-2.35;
@@ -401,7 +402,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     d=abs(d);
     // A short exposure: soften the outline in proportion to how fast it crosses the screen.
     float px=max(fwidth(d),.0001), near=smoothstep(-34.,5.,l.z);
-    float blur=.42*length(g)/max(2.,cameraPosition.z-p.z);
+    float blur=.8*length(g)/max(2.,cameraPosition.z-p.z);
     float wide=.048, feather=max(blur,px);
     float line=(1.-smoothstep(max(0.,wide-feather*.45),wide+feather,d))*min(1.,wide*2./feather+.2);
     float halo=exp(-d*mix(9.,5.,night))*mix(.07,.10,night);
@@ -423,16 +424,17 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   });
   const key = new THREE.DirectionalLight(0xffffff, 1); key.position.set(-6, 8, -4); scene.add(key);
 
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: big.texture }, empty: { value: null }, show: { value: 1 }, slip: { value: new THREE.Vector3() }, wide: { value: 1 }, night: u.night },
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: big.texture }, empty: { value: null }, show: { value: 1 }, slip: { value: new THREE.Vector3() }, depth: { value: big.depthTexture }, wide: { value: 1 }, night: u.night },
     vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-    fragmentShader: `varying vec2 v; uniform sampler2D t,empty; uniform float show,wide,night; uniform vec3 slip; void main(){ gl_FragColor=vec4(texture2D(t,v).rgb,1.);
+    fragmentShader: `varying vec2 v; uniform sampler2D t,empty; uniform sampler2D depth; uniform float show,wide,night; uniform vec3 slip; void main(){ gl_FragColor=vec4(texture2D(t,v).rgb,1.);
       // At speed the lights leave displaced copies: along the drift of the camera, and away from the vanishing point
       if(slip.z>0.) for(int i=1;i<=3;i++){
+        // Only the car writes depth. Its lamps and reflections keep their shape
         float k=float(i);
         vec2 from=v-(slip.xy/wide*k+(v-vec2(.5,.56))*vec2(${W}.,${H}.)*.011*k)*slip.z/vec2(${W}.,${H}.);
         vec3 c=texture2D(t,from).rgb;
         float red=smoothstep(.12,.55,c.r-max(c.g,c.b)), bright=night*smoothstep(.35,.95,max(c.r,max(c.g,c.b)));
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,c,max(red,bright)*slip.z*(.62-.14*k));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,c,max(red,bright)*slip.z*(.62-.14*k)*(min(texture2D(depth,v).r,texture2D(depth,from).r)<1.?.12:1.));
       }
       // The car appears from its roof down over the empty studio
       if(show<1.){ float edge=mix(1.,-.4,show); gl_FragColor.rgb=mix(texture2D(empty,v).rgb,gl_FragColor.rgb,smoothstep(edge,edge+.4,v.y)); }
