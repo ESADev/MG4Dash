@@ -1,5 +1,6 @@
 // Every clip the launcher plays. The preview, the draft render and the final render all use this one list,
 // so a better render replaces the files and changes nothing else.
+import { ride, stand, picture, throttle, brakes } from './ride.js';
 export const FPS = 60, PARKED = ['home', 'climate', 'energy', 'vehicle', 'settings'], WELCOME_UI = { night: 3.35, day: 2.75 };
 const MOVE = 0.85, SWIFT = 1.8;
 const TURN = 1.4;
@@ -9,16 +10,13 @@ export const OVERSCAN = 1.6, HOME_Y = 325;
 export const TWIN = { drive: 'beside', beside: 'drive', fast: 'rush', rush: 'fast' };
 export const beside = (name) => /beside|rush/.test(name);
 // Metres a second. The quick loop covers two laps, so that its shapes do not repeat too soon.
-const SLOW = 10, QUICK = 60, PUSH = 6, EASE_OFF = 3.4, BRAKE = 2.4, WARP = 2, TAU = 2 * Math.PI;
+const SLOW = 10, QUICK = 60, PUSH = 6, EASE_OFF = 4.2, BRAKE = 2.8, TAU = 2 * Math.PI;
 export const LAP = 216, QUICK_LAP = 2 * LAP;
+/** The part of each frame for which the shutter of the fast scenes is open: half of it, as in film. */
+const SHUTTER = 0.5;
 /** One curve: at rest, gathers pace, at rest. And the way covered under it. */
 const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t ** 3 * (10 - 15 * t + 6 * t * t); };
 const way = (t) => t ** 4 * (2.5 - 3 * t + t * t);
-/** A launch: gathers pace at once, most of it early, and a long soft landing. */
-const launch = (t) => { t = Math.min(1, Math.max(0, t)); return 1 - (1 - t) ** 3 * (1 + 3 * t); };
-/** The foot goes down: the car answers at once, hardest in the first moment. And the way covered under it. */
-const kick = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 5;
-const kicked = (t) => t - (1 - (1 - t) ** 6) / 6;
 /** Between parked poses: most of the way comes early, as with the interface's own moves. */
 const swift = (t) => ease(1 - (1 - t) ** SWIFT);
 /** The second of the opposite clip that shows the same picture. */
@@ -27,10 +25,22 @@ export const turned = (seconds) => MOVE * (1 - (1 - (1 - seconds / MOVE) ** SWIF
 const wheel = (m) => -m * 96 * TAU / LAP;
 const closeWheel = (m) => Math.round(wheel(m) / TAU) * TAU - wheel(m);
 
-/** Slowing down follows the camera path of the acceleration backwards, in less time and with more of it for the turn. */
-const back = (u) => Math.max(0, 1 - u) ** WARP;
-/** The second of the opposite clip, between the two speeds, that shows the same picture. */
-export const reversed = (seconds, slowing) => (slowing ? PUSH * back(seconds / EASE_OFF) : EASE_OFF * (1 - (seconds / PUSH) ** (1 / WARP)));
+/** Where the camera stands beside the parked car and behind the fast one. The stage builds its poses from these. */
+export const VIEW = { home: { az: 42, el: 7, h: 3.62, fov: 22 }, fast: { az: 180, el: 5, h: 5.5, fov: 14 } };
+const near = stand({ ...VIEW.home, lens: Math.log(VIEW.home.fov) }), far = stand({ ...VIEW.fast, lens: Math.log(VIEW.fast.fov) });
+const speedUp = ride({ from: near, to: far, seconds: PUSH, slow: SLOW, gain: QUICK - SLOW, thrust: throttle, lift: 0.0017,
+  pilot: { side: 4, along: 1.3, up: 1.4, lens: 1.15, gimbal: 20, reacts: 0.12, catches: 0.3, cuts: 0.24, zooms: 0.5 } });
+const slowDown = ride({ from: far, to: near, seconds: EASE_OFF, slow: QUICK, gain: SLOW - QUICK, thrust: brakes, lift: 0.001,
+  pilot: { side: 4, along: 1.5, up: 1.8, lens: 1.9, gimbal: 14, reacts: 0.4, catches: 0.25, cuts: -1, zooms: 0.1 } });
+/** The second of the opposite clip, between the two speeds, that shows the most similar picture. */
+export const reversed = (seconds, slowing) => {
+  const [a, b, end] = slowing ? [slowDown, speedUp, PUSH] : [speedUp, slowDown, EASE_OFF], from = a(seconds); let best = 0, least = Infinity;
+  for (let t = 0; t <= end; t += 1 / FPS) {
+    const to = b(t), miss = ((to.az - from.az) / 25) ** 2 + (2 * Math.log(picture(to) / picture(from))) ** 2 + ((to.speed - from.speed) / 40) ** 2;
+    if (miss < least) { least = miss; best = t; }
+  }
+  return best;
+};
 
 // A camera held by hand at speed: pixels of drift. Whole cycles per quick lap, so that the loop closes.
 const shake = (m) => {
@@ -52,20 +62,10 @@ export function clips(views, look) {
   for (const [lit, glow] of [['', () => ({})], ['lit-', (t) => ({ phase: t / 4 })]]) for (const a of PARKED) for (const b of PARKED) {
     if (a !== b) add(`${lit}${a}-${b}`, MOVE, (t) => [mix(a, b, swift(t / MOVE)), { night, lamp, ...glow(t) }]);
   }
-  // The car leads and the camera is caught out: the car darts ahead, for a moment partly out of the picture, while the camera
-  // whips round and gives chase. Turn, pull and lens all begin at once and overlap; none waits for another.
-  const approach = (u) => PUSH * (SLOW * u + (QUICK - SLOW) * kicked(u));
-  const slowing = (u) => EASE_OFF * (QUICK * u - (QUICK - SLOW) * way(u));
-  const chase = (q) => {
-    const cam = mix('home', 'fast', launch((q * PUSH - 0.06) / 1.25)), a = views.home, b = views.fast, chasing = q + 0.05 * Math.sin(TAU * q);
-    cam.h = a.h + (b.h - a.h) * launch(chasing);
-    cam.lens = a.lens + (b.lens - a.lens) * launch(q);
-    return cam;
-  };
-  /** Speed, 0..1, along that path, and how much of the fast scene is there. */
-  const pace = kick, scene = (q) => launch(q / 0.3);
-  /** Metres the camera has fallen behind the car. Only the acceleration has them. */
-  const lag = (t) => 2.7 * launch(t / 0.45) * (1 - ease((t - 0.2) / 2.6));
+  // The car leads. The camera is flown after it (ride.js): it is passed, looks round after the car, cuts in behind it and gives chase.
+  const flown = (r) => ({ ...mix('home', 'fast', (r.az - VIEW.home.az) / (VIEW.fast.az - VIEW.home.az)), az: r.az, el: r.el, h: picture(r), lens: r.lens, pan: r.pan, tilt: r.tilt });
+  /** Speed, 0..1, and how much of the fast scene is there at it. */
+  const pace = (r) => (r.speed - SLOW) / (QUICK - SLOW), scene = (r) => ease(pace(r) / 0.55);
   for (const [normal, quick, open] of [['drive', 'fast', 0], ['beside', 'rush', 1]]) {
     const driving = (move, fast, road = 1, angle = wheel(move)) => ({ night, lamp, road, fast, move, angle, open });
     const departure = SLOW * TURN / 2;
@@ -76,20 +76,20 @@ export function clips(views, look) {
       });
       for (const [from, v] of [[normal, SLOW], [quick, QUICK]]) { const fast = from === quick, T = fast ? BRAKE : TURN; add(`${from}-${p}`, T, (t) => {
         const u = t / T, e = ease(u), m = v * T * (u - way(u));
-        const [cam, more] = !fast ? [mix('home', p, e)] : held(p === 'home' ? chase(back(u)) : mix('fast', p, e), m, 1 - e);
-        return [cam, { ...driving(m, fast ? 1 - e : 0, 1 - e, wheel(m) + closeWheel(v * T / 2) * e), ...more }];
-      }, { smooth: fast }); }
+        const r = slowDown(u * EASE_OFF);
+        const [cam, more] = !fast ? [mix('home', p, e)] : held(p === 'home' ? flown(r) : mix('fast', p, e), m, 1 - e);
+        return [cam, { ...driving(m, fast ? 1 - e : 0, 1 - e, wheel(m) + closeWheel(v * T / 2) * e), ...more, ...(fast && { pitch: r.pitch }) }];
+      }, { smooth: fast, shutter: fast ? SHUTTER : 0 }); }
     }
     for (const [name, pose, v, fast] of [[normal, 'home', SLOW, 0], [quick, 'fast', QUICK, 1]]) {
-      add(name, (fast ? QUICK_LAP : LAP) / v, (t) => { const [cam, more] = held(views[pose], v * t, fast); return [cam, { ...driving(v * t, fast), ...more }]; }, { loop: true, smooth: true });
+      add(name, (fast ? QUICK_LAP : LAP) / v, (t) => { const [cam, more] = held(views[pose], v * t, fast); return [cam, { ...driving(v * t, fast), ...more }]; }, { loop: true, smooth: true, shutter: fast ? SHUTTER : 0 });
     }
     for (const [a, b] of [[normal, quick], [quick, normal]]) {
-      const speeding = a === normal, T = speeding ? PUSH : EASE_OFF;
+      const [flight, T] = a === normal ? [speedUp, PUSH] : [slowDown, EASE_OFF];
       add(`${a}-${b}`, T, (t) => {
-        const u = t / T, q = speeding ? u : back(u), move = speeding ? approach(u) - approach(1) : slowing(u) - slowing(1);
-        const [cam, more] = held(speeding ? { ...chase(q), lag: lag(t) } : chase(q), move, pace(q));
-        return [cam, { ...driving(move, scene(q)), ...more }];
-      }, { smooth: true });
+        const r = flight(t), [cam, more] = held(flown(r), r.way, pace(r));
+        return [cam, { ...driving(r.way, scene(r)), ...more, pitch: r.pitch }];
+      }, { smooth: true, shutter: SHUTTER });
     }
   }
   // The charging pad lights the same parked poses, so the player can crossfade in place.
