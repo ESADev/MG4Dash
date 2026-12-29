@@ -1,6 +1,6 @@
 // Plays the rendered clips into one canvas: a frame, a frozen frame to fade from, and a place on the screen.
 // The car's app does the same with a video decoder and one textured rectangle.
-import { PARKED, TWIN, beside, route, turned } from './clips.js';
+import { PARKED, TWIN, beside, reversed, route, turned } from './clips.js';
 const VERT = 'attribute vec2 q; varying vec2 v; void main(){ v=q; gl_Position=vec4(q*vec2(2.,-2.)+vec2(-1.,1.),0.,1.); }';
 const FRAG = `precision highp float; varying vec2 v; uniform sampler2D now,was; uniform float fade; uniform vec3 place,placeWas;
   // Beyond the picture's upper and lower edge its last row goes on, more and more blurred
@@ -69,7 +69,7 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
         if (!parked() && !PARKED.includes(want)) {
           // Android Auto opened or closed on the way: the scene of the other size goes on from the same moment
           if (beside(at) !== beside(want)) { at = TWIN[at]; await rest(0.45, true); continue; }
-          // A speed change can reverse mid-orbit. The return clip has the same camera at 1 - progress.
+          // A speed change can reverse mid-orbit. The return clip takes over at the same camera.
           let to = want, from = 0;
           for (;;) {
             const v = await start(`${at}-${to}-${look}`, { from, seconds: from ? 0.08 : 0.25 });
@@ -79,7 +79,7 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
               return want === at || want === TWIN[at] || (stopping && (at === 'drive' || at === 'beside'));
             });
             if (v.ended) break;
-            from = Math.min(v.duration - 1 / 60, v.duration - v.currentTime);
+            from = Math.max(0, reversed(Math.min(v.currentTime, v.duration), /fast|rush/.test(at)));
             [at, to] = [to, at];
           }
           at = to; if (!PARKED.includes(want)) await rest(0); continue;

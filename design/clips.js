@@ -9,7 +9,7 @@ export const OVERSCAN = 1.6, HOME_Y = 325;
 export const TWIN = { drive: 'beside', beside: 'drive', fast: 'rush', rush: 'fast' };
 export const beside = (name) => /beside|rush/.test(name);
 // Metres a second. The quick loop covers two laps, so that its shapes do not repeat too soon.
-const SLOW = 10, QUICK = 60, PUSH = 2.6, BRAKE = 2, TAU = 2 * Math.PI;
+const SLOW = 10, QUICK = 60, PUSH = 6, EASE_OFF = 3.4, BRAKE = 2.4, WARP = 1.3, TAU = 2 * Math.PI;
 export const LAP = 216, QUICK_LAP = 2 * LAP;
 /** One curve: at rest, gathers pace, at rest. And the way covered under it. */
 const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t ** 3 * (10 - 15 * t + 6 * t * t); };
@@ -22,6 +22,22 @@ export const turned = (seconds) => MOVE * (1 - (1 - (1 - seconds / MOVE) ** SWIF
 const wheel = (m) => -m * 96 * TAU / LAP;
 const closeWheel = (m) => Math.round(wheel(m) / TAU) * TAU - wheel(m);
 
+/** Slowing down follows the camera path of the acceleration backwards, in less time and with more of it for the turn. */
+const back = (u) => Math.max(0, 1 - u) ** WARP;
+/** The second of the opposite clip, between the two speeds, that shows the same picture. */
+export const reversed = (seconds, slowing) => (slowing ? PUSH * back(seconds / EASE_OFF) : EASE_OFF * (1 - (seconds / PUSH) ** (1 / WARP)));
+
+// A camera held by hand at speed: pixels of drift. Whole cycles per quick lap, so that the loop closes.
+const shake = (m) => {
+  const w = (n, at) => Math.sin(m * n * TAU / QUICK_LAP + at);
+  return [4.5 * w(5, 0.4) + 3 * w(13, 2.1) + 1.6 * w(29, 0.9) + 0.8 * w(47, 3.3), 3 * w(7, 1.7) + 2.2 * w(17, 0.2) + 1.5 * w(31, 2.6) + 0.9 * w(53, 1.1)];
+};
+/** The shaken camera, and how far the lights smear: the lens does not keep up, the more so the faster it goes. */
+function held(cam, m, amount) {
+  const [x, y] = shake(m), [a, b] = shake(m - 5);
+  return [{ ...cam, ox: cam.ox + x * amount, oy: cam.oy + y * amount }, { slip: [(x - a) * 1.6 + 3, (y - b) * 1.6 - 1.5, amount] }];
+}
+
 /** views: camera per pose, from the stage. Each clip: name, seconds, at(seconds) giving [camera, options]. */
 export function clips(views, look) {
   const night = look === 'night' ? 1 : 0, lamp = night, list = [];
@@ -31,18 +47,18 @@ export function clips(views, look) {
   for (const [lit, glow] of [['', () => ({})], ['lit-', (t) => ({ phase: t / 4 })]]) for (const a of PARKED) for (const b of PARKED) {
     if (a !== b) add(`${lit}${a}-${b}`, MOVE, (t) => [mix(a, b, swift(t / MOVE)), { night, lamp, ...glow(t) }]);
   }
-  // One continuous drone move: the turn, the car pulling away and the tightening lens overlap.
-  // Distance leads the lens, so the car visibly gets away before the zoom wins back part of its size.
-  // Deceleration follows exactly the same camera path in reverse.
+  // One continuous drone move: the turn runs into a long pull. The car keeps getting smaller although the lens tightens;
+  // the camera catches up a little on the way and falls behind again.
   const approach = (u) => PUSH * (SLOW * u + (QUICK - SLOW) * way(u));
-  const distance = (v) => Math.log(v.h / 2 / Math.tan(Math.PI * Math.exp(v.lens) / 360));
-  const chase = (u) => {
-    const cam = mix('home', 'fast', ease(u / 0.92)), a = views.home, b = views.fast;
-    const away = distance(a) + (distance(b) - distance(a)) * ease((u - 0.06) / 0.84);
-    cam.lens = a.lens + (b.lens - a.lens) * ease((u - 0.22) / 0.78);
-    cam.h = 2 * Math.exp(away) * Math.tan(Math.PI * Math.exp(cam.lens) / 360);
+  const slowing = (u) => EASE_OFF * (QUICK * u - (QUICK - SLOW) * way(u));
+  const chase = (q) => {
+    const cam = mix('home', 'fast', ease(q / 0.42)), a = views.home, b = views.fast, chasing = q - 0.045 * Math.sin(4 * Math.PI * q);
+    cam.h = a.h + (b.h - a.h) * ease((chasing - 0.04) / 0.96);
+    cam.lens = a.lens + (b.lens - a.lens) * ease((q - 0.12) / 0.88);
     return cam;
   };
+  /** Speed, 0..1, along that path, and how much of the fast scene is there. */
+  const pace = (q) => ease(q), scene = (q) => ease(q / 0.6);
   for (const [normal, quick, open] of [['drive', 'fast', 0], ['beside', 'rush', 1]]) {
     const driving = (move, fast, road = 1, angle = wheel(move)) => ({ night, lamp, road, fast, move, angle, open });
     const departure = SLOW * TURN / 2;
@@ -53,18 +69,19 @@ export function clips(views, look) {
       });
       for (const [from, v] of [[normal, SLOW], [quick, QUICK]]) { const fast = from === quick, T = fast ? BRAKE : TURN; add(`${from}-${p}`, T, (t) => {
         const u = t / T, e = ease(u), m = v * T * (u - way(u));
-        const cam = !fast ? mix('home', p, e) : p === 'home' ? chase(1 - u) : mix('fast', p, e);
-        return [cam, driving(m, fast ? 1 - e : 0, 1 - e, wheel(m) + closeWheel(v * T / 2) * e)];
+        const [cam, more] = !fast ? [mix('home', p, e)] : held(p === 'home' ? chase(back(u)) : mix('fast', p, e), m, 1 - e);
+        return [cam, { ...driving(m, fast ? 1 - e : 0, 1 - e, wheel(m) + closeWheel(v * T / 2) * e), ...more }];
       }, { smooth: fast }); }
     }
     for (const [name, pose, v, fast] of [[normal, 'home', SLOW, 0], [quick, 'fast', QUICK, 1]]) {
-      add(name, (fast ? QUICK_LAP : LAP) / v, (t) => [views[pose], driving(v * t, fast)], { loop: true, smooth: true });
+      add(name, (fast ? QUICK_LAP : LAP) / v, (t) => { const [cam, more] = held(views[pose], v * t, fast); return [cam, { ...driving(v * t, fast), ...more }]; }, { loop: true, smooth: true });
     }
     for (const [a, b] of [[normal, quick], [quick, normal]]) {
-      add(`${a}-${b}`, PUSH, (t) => {
-        const u = t / PUSH, progress = a === normal ? u : 1 - u;
-        const move = a === normal ? approach(u) - approach(1) : -approach(1 - u);
-        return [chase(progress), driving(move, ease(progress))];
+      const speeding = a === normal, T = speeding ? PUSH : EASE_OFF;
+      add(`${a}-${b}`, T, (t) => {
+        const u = t / T, q = speeding ? u : back(u), move = speeding ? approach(u) - approach(1) : slowing(u) - slowing(1);
+        const [cam, more] = held(chase(q), move, pace(q));
+        return [cam, { ...driving(move, scene(q)), ...more }];
       }, { smooth: true });
     }
   }
