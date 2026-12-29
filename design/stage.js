@@ -382,22 +382,22 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     gl_FragColor=vec4(tint*light,stroke*tip*ends*over*mix(veil(),1.,.35)*smoothstep(.4,1.,road)*opacity*(1.+.85*red*accent));
   `);
   // Gates come out of the distance. Perspective alone makes them expand.
-  // Each: metre of the quick lap at which it meets the car, shape (ring, square, triangle), size, sideways offset, and pace against
-  // the car. 1 stands still, above 1 comes towards us, below 1 flees and is overtaken anyway. Each one passes once per quick lap.
-  const GATES = [[12, 2, 1.05, 0, 1], [49, 1, 1.7, -0.7, 0.7], [71, 0, 1.15, 0.2, 1.3], [128, 2, 1.5, 0.5, 1], [166, 0, 2, 0.9, 0.62],
-    [214, 1, 0.82, 0, 1.4], [233, 2, 1.9, -0.8, 1], [297, 0, 0.85, 0, 1.5], [338, 1, 1.4, -0.5, 0.75], [396, 0, 1.45, 0.4, 1]], TRAIL = 4;
+  // Each: metre of the quick lap at which it meets the car, shape (ring, square, triangle), size, and pace against the car. All share one axis.
+  // 1 stands still, above 1 comes towards us, below 1 flees and is overtaken anyway. Each one passes once per quick lap.
+  const GATES = [[12, 2, 1.05, 1], [49, 1, 1.7, 0.7], [71, 0, 1.15, 1.3], [128, 2, 1.5, 1], [166, 0, 2, 0.62],
+    [214, 1, 0.82, 1.4], [233, 2, 1.9, 1], [297, 0, 0.85, 1.5], [338, 1, 1.4, 0.75], [396, 0, 1.45, 1]], TRAIL = 4;
   const passing = (at, pace, move) => { const lap = QUICK_LAP * pace, z = (move - at) * pace + lap / 2; return ((z % lap) + lap) % lap - lap / 2; };
-  const gate = moving(new THREE.PlaneGeometry(1, 1), GATES.length * TRAIL, (i, c) => { const [at, shape, size, aside, pace] = GATES[i % GATES.length]; return [shape + 4 * Math.floor(i / GATES.length), pace, at, size + 10 * Math.round(aside * 10 + 10)][c]; }, `
+  const gate = moving(new THREE.PlaneGeometry(1, 1), GATES.length * TRAIL, (i, c) => { const [at, shape, size, pace] = GATES[i % GATES.length]; return [shape + 4 * Math.floor(i / GATES.length), pace, at, size][c]; }, `
     // Two values share a number where four are not enough
-    float shape=mod(seed.x,4.), trail=floor(seed.x/4.)/${TRAIL - 1}., size=mod(seed.w,10.), aside=(floor(seed.w/10.)-10.)*.1;
+    float shape=mod(seed.x,4.), trail=floor(seed.x/4.)/${TRAIL - 1}., size=seed.w;
     float lap=${QUICK_LAP}.*seed.y, z=mod((move-seed.z)*seed.y+lap*.5,lap)-lap*.5;
     s=vec4(shape,trail,size,smoothstep(-125.,-60.,z)); l.z=z;
-    q=vec3(position.xy*8.*size+vec2(aside,.95),z-trail*4.5*seed.y);
+    q=vec3(position.xy*8.*size+vec2(0.,.95),z-trail*4.5*seed.y);
   `, `
     vec2 g=l.xy*8.; float d;
     if(s.x<.5) d=length(g)-2.35;
     else if(s.x<1.5) d=max(abs(g.x),abs(g.y))-2.1;
-    else d=max(-(g.y+.35),dot(vec2(abs(g.x),g.y+.35),vec2(.8660254,.5)))-1.62;
+    else d=max(-g.y,dot(vec2(abs(g.x),g.y),vec2(.8660254,.5)))-1.62;
     d=abs(d);
     // A short exposure: soften the outline in proportion to how fast it crosses the screen.
     float px=max(fwidth(d),.0001), near=smoothstep(-34.,5.,l.z);
@@ -495,7 +495,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     mirror.visible = fast < 0.9;
     wind.visible = road > 0.45; gate.visible = road > 0.35 && gates > 0;
     let near = 99, which = 0;
-    for (const [at, shape, , , pace] of GATES) { const z = passing(at, pace, move); if (Math.abs(z) < Math.abs(near)) { near = z; which = shape; } }
+    for (const [at, shape, , pace] of GATES) { const z = passing(at, pace, move); if (Math.abs(z) < Math.abs(near)) { near = z; which = shape; } }
     beam.position.set(0, 3, near); beam.color.set(which === 2 ? 0xff3a28 : 0xffffff); beam.intensity = road * gates * lerp(2, 4, night) * Math.max(0, 1 - Math.abs(near) / 9);
     quad.material.uniforms.show.value = show; quad.material.uniforms.slip.value.set(slip[0], -slip[1], slip[2]); quad.material.uniforms.wide.value = margin;
     if (show < 1) {
