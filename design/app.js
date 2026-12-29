@@ -234,7 +234,7 @@ function showInstalled(apps) {
   apps.forEach(({ label }, i) => {
     const button = document.createElement('button'), name = document.createElement('span');
     button.dataset.a = `launch:${i}`;
-    button.innerHTML = `<span>${ic('layout-grid')}</span>`;
+    button.innerHTML = `<span><img src="car/art/app-${i}" alt="" loading="lazy"></span>`;
     name.textContent = label;
     button.append(name);
     list.append(button);
@@ -839,6 +839,8 @@ if (car) {
     stock() { car.send('stock'); },
   });
   $('#seek').addEventListener('change', (e) => car.send('seek', e.target.value / 1000));
+  // Not known yet: a phone already there at the start counts as one that just connected
+  S.connected = false;
   car.start({
     S, sources: SOURCES, toast, mood, paint, pressures, history: drawHistory, apps: showInstalled,
     favourites(names) { favourites.clear(); for (const n of names) favourites.add(n); },
@@ -847,7 +849,7 @@ if (car) {
     night(on) { $(`[name=look][value=${on ? 'night' : 'day'}]`).checked = true; followLook(); },
     car(v) { if (v === S.car) return; S.car = v; if (v !== 'drive') { S.moving = S.fast = false; T.speed.to(0, 0.3); } },
     speed(v) { if (S.car === 'drive' && T.speed.to_ !== v) T.speed.to(v, reduced ? 0 : 0.7); },
-    connected(on) { if (on !== S.connected) { S.connected = on; if (!on && S.split) DO.split(); } showConnection(); },
+    connected(on) { if (on !== S.connected) { S.connected = on; if (on !== S.split) { S.sheet = S.stock = false; DO.split(); } } showConnection(); },
     /** The Home key: Android Auto goes at any width and the whole home screen comes. */
     home() { if (S.split) DO.split(); S.music = S.apps = S.sheet = S.stock = false; S.page = 'home'; paint(); },
     /** The car starts again: the first profile is the next one. */

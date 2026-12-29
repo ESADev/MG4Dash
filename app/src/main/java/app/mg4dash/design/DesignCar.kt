@@ -178,7 +178,20 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
     private var base = 0L
     private var song = ""
 
-    fun art(id: String): ByteArray? = artBytes.takeIf { id == artId }
+    fun art(id: String): ByteArray? = if (id.startsWith("app-")) icon(id.removePrefix("app-").toIntOrNull()) else artBytes.takeIf { id == artId }
+
+    @Volatile private var icons = emptyList<ComponentName>()
+
+    /** An installed app's own icon, drawn when the page asks for it. */
+    private fun icon(index: Int?): ByteArray? {
+        val component = icons.getOrNull(index ?: return null) ?: return null
+        return try {
+            val drawable = a.packageManager.getActivityIcon(component)
+            val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, 96, 96); drawable.draw(android.graphics.Canvas(bitmap))
+            java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        } catch (e: Exception) { Log.w(TAG, "icon of $component: $e"); null }
+    }
 
     private fun media(music: LocalMusic.Snapshot?): JSONObject {
         val m = music?.now ?: MediaHub.now.value
@@ -354,6 +367,7 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
             .distinctBy { it.first }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.second })
         launchable = entries.mapTo(mutableSetOf()) { it.first }
+        icons = entries.map { it.first }
         for ((component, label) in entries) list.put(JSONObject().put("id", component.flattenToShortString()).put("label", label))
     }
 

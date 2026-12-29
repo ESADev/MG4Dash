@@ -30,16 +30,18 @@ export async function createPlayer(stage, look, onProgress = () => {}) {
 
   // Everything is loaded before the first picture: a tap must never wait for a file
   const files = new Map(), list = await (await fetch('media/list.json')).json(); let got = 0;
-  const get = async (name) => { const r = await fetch(`media/${name}`); if (!r.ok) throw new Error(`media/${name}`); const b = await r.blob(); onProgress(++got / list.length); return b; };
+  // The app reads its clips from its own package at once: there they are not copied into memory, and of the pictures
+  // only those of the theme shown are kept ready
+  const early = (name) => !car || name.includes(look) || /^(beside|rush)-/.test(name);
+  // Only what is waited for here counts: the other theme's pictures are read when first asked for
+  const total = list.filter((name) => !name.endsWith('.webp') || early(name)).length;
+  const get = async (name) => { const r = await fetch(`media/${name}`); if (!r.ok) throw new Error(`media/${name}`); const b = await r.blob(); onProgress(Math.min(1, ++got / total)); return b; };
   const grounds = new Map(), pictureOf = async (name) => {
     const b = await createImageBitmap(await get(name)), c = layer(Object.assign(document.createElement('canvas'), { width: b.width, height: b.height }), 'picture');
     grounds.set(name.replace(/\.\w+$/, ''), groundOf(b)); c.getContext('2d').drawImage(b, 0, 0); b.close(); return c;
   };
-  // The app reads its clips from its own package at once: there they are not copied into memory, and of the pictures
-  // only those of the theme shown are kept ready
-  const early = (name) => !car || name.includes(look) || /^(beside|rush)-/.test(name);
   await Promise.all(list.map(async (name) => {
-    if (!name.endsWith('.webp')) files.set(name.replace(/\.\w+$/, ''), car ? (onProgress(++got / list.length), `media/${name}`) : URL.createObjectURL(await get(name)));
+    if (!name.endsWith('.webp')) files.set(name.replace(/\.\w+$/, ''), car ? (onProgress(++got / total), `media/${name}`) : URL.createObjectURL(await get(name)));
     else if (early(name)) files.set(name.replace(/\.\w+$/, '.still'), await pictureOf(name));
   }));
   const picture = async (name) => { if (!files.has(`${name}.still`)) files.set(`${name}.still`, await pictureOf(`${name}.webp`)); return files.get(`${name}.still`); };

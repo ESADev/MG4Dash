@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         builtGeneration = app.mg4dash.system.Profiles.generation(this)
         // Heated seats read after the screen was built (app restart): rebuild
         // to show their buttons, instead of waiting for a return to the home screen (#19).
+        app.mg4dash.design.DesignHome.ownPanel(this, app.mg4dash.design.DesignHome.wanted(this))
         if (app.mg4dash.design.DesignHome.wanted(this)) {
             // The design follows the theme and the car by itself: none of the rebuilds below
             simpleMode = true

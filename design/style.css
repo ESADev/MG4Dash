@@ -363,7 +363,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 #auto .card{position:absolute;border-radius:28px;background:var(--fill)}
 #soup,#ghost canvas{position:absolute;left:-60px;top:-60px;width:calc(100% + 120px);height:840px;filter:blur(18px);pointer-events:none}
 @container (width < 900px){.aa-note{display:none}}
-#grip{position:absolute;left:0;top:220px;width:80px;min-width:80px!important;height:280px;touch-action:none;cursor:ew-resize!important;visibility:hidden}
+#grip{position:absolute;left:0;top:220px;width:80px;min-width:80px!important;height:280px;touch-action:none!important;cursor:ew-resize!important;visibility:hidden}
 #grip i{position:absolute;left:36px;top:80px;width:8px;height:120px;border-radius:4px;background:var(--ink);opacity:.55;transition:scale .4s var(--out),opacity .3s}
 [data-drag] #grip i{scale:1.5 1.25;opacity:1}
 
@@ -386,6 +386,8 @@ h2{margin:0;font-size:34px;font-weight:600}
 #apps .apps-tabs button{min-width:180px;min-height:76px;border-radius:24px;background:var(--fill)}
 #apps .apps-tabs button[aria-pressed=true]{background:var(--on);color:var(--on-ink)}
 #apps .grid[hidden]{display:none}
+#apps .installed-apps img{width:68px;height:68px}
+#apps{touch-action:pan-y}#apps .pinned-apps,#apps .pinned-apps button{touch-action:pan-y!important}
 #apps .installed-apps{max-height:490px;overflow-y:auto;align-content:start;touch-action:pan-y}
 #apps .installed-apps button{height:180px;opacity:1;transform:none;transition:none;min-width:0}
 #apps .installed-apps button span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

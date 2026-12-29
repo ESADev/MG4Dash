@@ -76,6 +76,7 @@ class DesignHome(private val a: AppCompatActivity) {
         web.coverUntilFirstPaint(Color.BLACK)
         server = DesignServer(a.applicationContext, { m -> main.post { command(m) } }, car::art)
         server.start()
+        ownPanel(a, true)
         open()
         a.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
         a.lifecycleScope.launch {
@@ -187,6 +188,11 @@ class DesignHome(private val a: AppCompatActivity) {
         private const val WAKE_MS = 60_000L
         private const val MAX_FAILURES = 3
         @SuppressLint("StaticFieldLeak") private var runtime: GeckoRuntime? = null
+
+        /** Told to MG4Link: a phone that connects does not take the screen, Android Auto opens in this home's panel. */
+        fun ownPanel(c: Context, on: Boolean) {
+            try { android.provider.Settings.Global.putInt(c.contentResolver, "mg4dash.aa_panel", if (on) 1 else 0) } catch (e: SecurityException) { Log.w(TAG, "aa_panel: $e") }
+        }
 
         /** Chosen, and the page and its clips are in this package (a build made without them keeps MG4Dash's home). */
         fun wanted(c: Context): Boolean = Prefs(c).designHome && packed(c)
