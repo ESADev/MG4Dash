@@ -22,7 +22,8 @@ const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:$
 const S = { page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', power: 'Normal', steer: 'Normal', pedal: 'Normal', sheet: false, regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
   stations: 'fav', current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: localStorage.getItem('flip') === 'left', sound: localStorage.getItem('sound') !== 'off',
   moving: false, fast: false, fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
-  ac: true, oto: true, air: 1, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, sis: false, yuz: true, ayak: false, cam: false };
+  ac: true, oto: true, air: 1, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, sis: false, yuz: true, ayak: false, cam: false,
+  engine: false, cylinders: '4 silindir', engineVol: 50 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A reload keeps the choice made in the form below the screen
 const chosenLook = () => $('[name=look]:checked').value, setLook = (v) => { S.look = root.dataset.look = v; };
@@ -62,6 +63,11 @@ const AIR = { 1: ['cloud', 'Dış hava'], 0: ['refresh-cw', 'İç hava'], 2: ['c
 const CUSTOM = [['power', 'Güç', 'Eko'], ['steer', 'Direksiyon'], ['pedal', 'Fren pedalı']];
 const sheet = () => `<div class="sheet" role="group" aria-label="Özel mod ayarları" inert><div class="sheet-head"><b>Özel mod</b><button class="round" aria-label="Özel mod ayarlarını kapat" data-a="closeSheet">${ic('x')}</button></div>
   ${CUSTOM.map(([id, t, low = 'Konfor']) => `<div class="sheet-row"><span>${t}</span>${seg(id, [low, 'Normal', 'Spor'])}</div>`).join('')}</div>`;
+// The engine sound is MG4Zorst's: on or off (TOGGLE), its three main engines (SET_ENGINE r4t, r6, v8) and the general volume (SET_VOLUME).
+const CYLINDERS = ['4 silindir', '6 silindir', 'V8'];
+const engineSheet = () => `<div class="sheet engine-sheet" role="group" aria-label="Motor sesi ayarları" inert><div class="sheet-head"><b>Motor sesi</b><button class="round" aria-label="Motor sesi ayarlarını kapat" data-a="closeSheet">${ic('x')}</button></div>
+  <button class="key" data-t="engine">${ic('power')}<span data-v="engine"></span></button>
+  ${seg('cylinders', CYLINDERS)}${slide('engineVol', 'volume-2', 'Ses düzeyi', 0, 100, 5)}</div>`;
 const slide = (id, icon, text, min, max, step) => `<label class="slide slide-${id}"><em class="level"><i data-fill="${id}"></i></em>${id === 'fan' ? '<em class="flow"><u></u><u></u><u></u></em>' : ''}<span>${ic(icon, 0, id === 'fan' ? 'fan' : '')}${text}<b data-v="${id}"></b></span><input type="range" aria-label="${text}" data-r="${id}" min="${min}" max="${max}" step="${step}"></label>`;
 const tyres = [
   ['fl', 'Ön sol', 252], ['fr', 'Ön sağ', 250],
@@ -102,7 +108,7 @@ $('#ui').innerHTML = `
   ${at(1440, 36, 432, 2, `<button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button>`)}
   ${at(1440, 172, 432, 3, `<div class="player"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}<span class="from" data-from></span></button><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
   ${at(168, 584, 1000, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 11, 1)}</div></div>`)}
-  ${at(1440, 584, 432, 5, `<div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
+  ${at(1291, 584, 581, 5, `<div class="heats">${key('engine', 'engine', '', 'aria-label="Motor sesi"')}${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
 </section>
 <section class="page" data-page="climate" style="--from:60px">
   ${at(944, 32, 928, 0, `<div class="row" style="justify-content:space-between"><h2>Klima</h2><span class="soft">Dışarısı 9°, içerisi 18°</span></div>`)}
@@ -136,9 +142,10 @@ $('#ui').innerHTML = `
 <section class="page" data-page="vehicle" style="--from:60px">
   ${at(168, 48, 500, 0, '<h2>Araç</h2>')}
   <div class="pressures" style="--n:1"></div>
+  ${at(168, 296, 260, 1, `<button class="key" style="width:100%" data-a="engineSheet" aria-expanded="false">${ic('engine')}Motor sesi</button>`)}
   ${at(168, 584, 260, 2, key('sis', FOG, 'Sis farı', 'style="width:100%"'))}
   ${at(550, 636, 310, 2, `<div class="row aux"><span class="row soft">${ic('battery-charging', 32)}Akü</span><b>${tr(auxVoltage)} V</b></div>`)}
-  ${at(1300, 36, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', MODES)}${sheet()}`, 'z-index:2')}
+  ${at(1300, 36, 572, 1, `<div class="group-title">Sürüş modu</div>${seg('mode', MODES)}${sheet()}${engineSheet()}`, 'z-index:2')}
   ${at(1300, 198, 572, 2, `<div class="group-title">Geri kazanım</div>${seg('regen', ['Düşük', 'Orta', 'Yüksek', 'Oto'])}`)}
   ${at(1300, 356, 572, 3, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">${key('tek', '', 'Tek pedal')}${key('serit', 'route', 'Şerit takip')}${key('carp', 'shield', 'Çarpışma')}${key('hiz', 'gauge', 'Hız uyarısı')}${key('kilit', LOCK, '<span data-v="kilit"></span>')}${key('kam', 'camera', '360° kamera')}</div>`)}
 </section>
@@ -198,7 +205,7 @@ $('#stock').innerHTML = `<div class="stock-preview">
 // ── State to screen ──────────────────────────────────────────────────────────
 const time = (ms) => new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const V = { date: () => new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }), clock: () => time(Date.now()), eta: () => time(Date.now() + 24 * 6e4), temp: () => `${S.temp}°`, fan: () => (S.oto ? 'Oto' : S.fan || 'kapalı'), limit: () => `%${S.limit}`, fastAt: () => `${S.fastAt} km/sa`,
+const V = { date: () => new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }), clock: () => time(Date.now()), eta: () => time(Date.now() + 24 * 6e4), temp: () => `${S.temp}°`, fan: () => (S.oto ? 'Oto' : S.fan || 'kapalı'), limit: () => `%${S.limit}`, fastAt: () => `${S.fastAt} km/sa`, engine: () => (S.engine ? 'Açık' : 'Kapalı'), engineVol: () => `%${S.engineVol}`,
   soc: () => `%${Math.round(S.soc)} batarya`, socn: () => Math.round(S.soc), range: () => Math.round(S.soc * 4), range2: () => `${Math.round(S.soc * 4)} km`,
   avg: () => plugged() ? V.plugInfo() : '15,4 kWh/100 km', speed: () => Math.round(S.speed), kilit: () => (S.kilit ? 'Kilitli' : 'Kilit açık'),
   from: () => SOURCES[S.src].from, pos: () => (current()[5] ? mmss(song_ * current()[5]) : ''), len: () => (current()[5] ? mmss(current()[5]) : ''),
@@ -214,7 +221,7 @@ const V = { date: () => new Date().toLocaleDateString('tr-TR', { day: 'numeric',
   }, kw: () => (charging() ? `${tr(acPower[S.current])} kW` : '') };
 /** A fill slides in under its rounded frame. Scaling it would squeeze its round end. */
 const filled = (part) => `translateX(${(part - 1) * 100}%)`;
-const RANGE = { fan: [0, 11], limit: [40, 100], fastAt: [60, 160] };
+const RANGE = { fan: [0, 11], limit: [40, 100], fastAt: [60, 160], engineVol: [0, 100] };
 const number = (t) => parseFloat(t.replace(/[^\d,]/g, '').replace(',', '.'));
 /** Only the characters that change move: upwards when the value grows, downwards when it falls. */
 function roll(e, text) {
@@ -311,7 +318,9 @@ function paint() {
   if (!welcoming) player.go(view(), charging() && !reduced);
   if (shown !== 'energy' && !$('#amp-options').inert) setAmpMenu(false);
   if (S.sheet && shown !== 'vehicle' && !(S.split && panel && !S.music)) S.sheet = false;
-  for (const e of $$('.sheet')) e.inert = !S.sheet || (!!e.closest('#side') !== S.split);
+  if (S.sheet === 'engine' && S.split) S.sheet = false;
+  for (const e of $$('.sheet')) e.inert = !S.sheet || (S.sheet === 'engine') !== e.matches('.engine-sheet') || (!!e.closest('#side') !== S.split);
+  $('[data-a=engineSheet]').setAttribute('aria-expanded', S.sheet === 'engine');
   screen.toggleAttribute('data-stock', S.stock);
   $('#stock').inert = !S.stock;
   $('#ui').inert = S.stock;
@@ -465,7 +474,8 @@ const DO = {
   },
   none(t, b) { anim($('span', b), [0, -5, 5, -3, 0].map((x) => ({ translate: `${x}px 0` })), 360, 'ease-out'); toast(`${t} bu önizlemede açılmıyor`); },
   /** Choosing Custom opens its settings, choosing it again opens them again. */
-  mode(v) { S.mode = v; S.sheet = v === 'Özel'; }, closeSheet() { S.sheet = false; }, power(v) { S.power = v; }, steer(v) { S.steer = v; }, pedal(v) { S.pedal = v; }, regen(v) { S.regen = v; }, side(v, b) { S.side = v; bump($('.i', b), [{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], 420); },
+  mode(v) { S.mode = v; S.sheet = v === 'Özel'; }, closeSheet() { S.sheet = false; },
+  engineSheet() { S.sheet = S.sheet === 'engine' ? false : 'engine'; }, cylinders(v) { S.cylinders = v; }, power(v) { S.power = v; }, steer(v) { S.steer = v; }, pedal(v) { S.pedal = v; }, regen(v) { S.regen = v; }, side(v, b) { S.side = v; bump($('.i', b), [{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], 420); },
   try() {
     S.page = 'home'; S.scene = true;
     const { car, paused, chargeLock } = S;
@@ -485,7 +495,7 @@ document.addEventListener('pointerdown', e => {
   if (!e.target.closest('.amp-picker') && !$('#amp-options').inert) setAmpMenu(false);
 });
 document.addEventListener('pointerdown', e => {
-  if (S.sheet && screen.contains(e.target) && !e.target.closest('.sheet,[data-seg=mode],#grip')) { S.sheet = false; paint(); }
+  if (S.sheet && screen.contains(e.target) && !e.target.closest('.sheet,[data-seg=mode],[data-a=engineSheet],#grip')) { S.sheet = false; paint(); }
 });
 document.addEventListener('focusin', e => {
   if (!e.target.closest('.amp-picker') && !$('#amp-options').inert) setAmpMenu(false);
