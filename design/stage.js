@@ -1,7 +1,7 @@
 // The car's studio: one car, two lights (day and night), one camera pose per screen.
 import * as THREE from 'three';
 import { wheel as luxuryWheel } from './wheel.js';
-import { OVERSCAN, HOME_Y, LAP } from './clips.js';
+import { OVERSCAN, HOME_Y, LAP, QUICK_LAP } from './clips.js';
 
 export const W = 1920, H = 720;
 /** az: 0 looks at the nose, 90 at the car's left side, 180 at the tail. h: metres from the top to the bottom of the screen at the car.
@@ -15,7 +15,7 @@ export const POSES = {
   climate: { az: 14, el: 24, h: 3.97, x: 540, y: 372, ty: 0.7, fov: 22 },
   energy: { az: 126, el: 11, h: 3.81, x: 680, y: 370, ty: 0.65, fov: 22 },
   vehicle: { az: 180, el: 82, h: 5.4, x: 705, y: 325, ty: 0.62, fov: 22, sun: 0.9 },
-  fast: { ...rear, h: 3.94, fov: 15.5 },
+  fast: { ...rear, h: 4.9, fov: 15.5 },
   settings: { az: 58, el: 9, h: 4.28, x: 560, y: 360, ty: 0.62, fov: 22 },
 };
 const WHEELS = [[-1, 0.351, -1.271], [1, 0.351, -1.271], [-1, 0.373, 1.459], [1, 0.373, 1.459]];
@@ -304,13 +304,13 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
         // Offset the two sides. Both spacings divide the lap, including at the cut.
         float side=step(0.,p.x), x=abs(p.x), along=p.z-move;
         float lane=abs(x-1.68), grain=abs(x-2.27);
-        float pulse=abs(fract(along/9.+side*.37)-.5);
-        float fine=abs(fract(along/4.+side*.61)-.5);
+        float pulse=abs(fract(along/18.+side*.37)-.5);
+        float fine=abs(fract(along/12.+side*.61)-.5);
         float aa=clamp(fwidth(p.z),.02,.9);
         float edge=(1.-smoothstep(.012,.042,lane))*(1.-smoothstep(.12,.19+aa*.1,pulse));
         float fleck=(1.-smoothstep(.015,.06,grain))*(1.-smoothstep(.045,.19+aa*.15,fine));
         float wash=exp(-lane*9.-pulse*5.);
-        float reach=fast*smoothstep(-49.,-12.,p.z)*(1.-smoothstep(8.,15.,p.z));
+        float reach=fast*smoothstep(-49.,-12.,p.z)*(1.-smoothstep(11.,18.,p.z));
         vec3 paint=mix(vec3(.10),vec3(.88),night);
         vec3 ember=mix(paint,vec3(1.,.045,.018),accent);
         matte=mix(matte,ember,reach*(edge*mix(.59,.38,night)+wash*.20));
@@ -357,7 +357,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   const wind = moving(new THREE.PlaneGeometry(1, 1), LINES, (i, c) => [(i * 0.61803) % 1, rnd(i * 4 + 1), rnd(i * 4 + 2), rnd(i * 4 + 3)][c], `
     float a=seed.x*6.283185, pass=1.+floor(seed.w*2.99);
     float r=2.3+pow(seed.y,1.5)*11.;
-    float span=mix(1.6,9.,rush)*(.5+seed.w)*pass*.6;
+    float span=mix(1.6,9.,rush)*(1.+.8*fast)*(.5+seed.w)*pass*.6;
     float z=mod(seed.z*${LAP}.+move*pass,${LAP}.)-${LAP / 2}.+position.y*span;
     vec3 c=vec3(cos(a)*r,.9+sin(a)*r,z);
     vec3 wide=normalize(cross(vec3(0.,0.,1.),cameraPosition-c));
@@ -366,7 +366,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   `, `
     // None is drawn over the car itself
     vec2 f=(pixel()-vec2(960.,${H - HOME_Y}.))*mix(1.,${OVERSCAN},open)/mix(vec2(415.,215.),vec2(240.,180.),fast);
-    float over=(p.z-0.)*(front>.5?-1.:1.)>-2.?smoothstep(.75,1.35,length(f)):1.;
+    float hole=smoothstep(.75,1.35,length(f)), over=mix(p.z>-2.?hole:1.,p.z<2.?hole:1.,front);
     // One that brushes the lens would be a bar across the picture
     float close=smoothstep(1.6,4.5,distance(cameraPosition,p));
     float ends=close*smoothstep(-46.,-14.,p.z)*(1.-smoothstep(24.,46.,p.z));
@@ -381,13 +381,20 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     float opacity=mix(mix(.36,.11,night),mix(.44,.16,night),rush);
     gl_FragColor=vec4(tint*light,stroke*tip*ends*over*mix(veil(),1.,.35)*smoothstep(.4,1.,road)*opacity*(1.+.85*red*accent));
   `);
-  // Fixed-size gates come out of the distance. Perspective alone makes them expand.
-  const GATES = [[6, 2], [33, 0], [53, 1], [80, 2], [99, 0], [122, 1], [151, 2], [171, 0], [198, 1]], TRAIL = 4;
-  const passing = (at, move) => ((((at + move) % LAP) + LAP) % LAP) - LAP / 2;
-  const gate = moving(new THREE.PlaneGeometry(1, 1), GATES.length * TRAIL, (i, c) => [GATES[i % GATES.length][1], Math.floor(i / GATES.length) / (TRAIL - 1), GATES[i % GATES.length][0], 0][c], `
-    float z=mod(seed.z+move,${LAP}.)-${LAP / 2}.;
-    s.w=smoothstep(-90.,-42.,z); l.z=z;
-    q=vec3(position.xy*8.+vec2(0.,.95),z-seed.y*2.4);
+  // Gates come out of the distance. Perspective alone makes them expand.
+  // Each: metre of the quick lap at which it meets the car, shape (ring, square, triangle), size, sideways offset, and pace against
+  // the car. 1 stands still, above 1 comes towards us, below 1 flees and is overtaken anyway. Each one passes once per quick lap.
+  const GATES = [[7, 2, 1.05, 0, 1], [19, 0, 0.8, 0, 1.45], [49, 1, 1.7, -0.7, 0.7], [58, 0, 1.15, 0.2, 1], [66, 2, 1.5, 0.5, 1.3], [103, 1, 0.82, 0, 1],
+    [112, 0, 2, 0.9, 0.62], [139, 2, 0.95, 0, 1.55], [146, 1, 1.25, 0.3, 1], [181, 0, 0.78, 0, 0.75], [190, 2, 1.9, -0.8, 1], [199, 1, 1, 0, 1.4],
+    [236, 0, 1.45, -0.4, 1], [249, 2, 1.1, 0, 0.68], [255, 0, 0.85, 0, 1.25], [291, 1, 1.95, 0.8, 1], [301, 2, 1.35, -0.3, 1.5], [324, 0, 1, 0, 0.8],
+    [333, 1, 0.8, 0, 1], [340, 0, 1.75, 0.6, 1.35], [377, 2, 1, 0, 1], [388, 1, 1.4, -0.5, 0.65], [413, 0, 0.9, 0, 1.6], [421, 2, 1.65, 0.6, 1]], TRAIL = 4;
+  const passing = (at, pace, move) => { const lap = QUICK_LAP * pace, z = (move - at) * pace + lap / 2; return ((z % lap) + lap) % lap - lap / 2; };
+  const gate = moving(new THREE.PlaneGeometry(1, 1), GATES.length * TRAIL, (i, c) => { const [at, shape, size, aside, pace] = GATES[i % GATES.length]; return [shape + 4 * Math.floor(i / GATES.length), pace, at, size + 10 * Math.round(aside * 10 + 10)][c]; }, `
+    // Two values share a number where four are not enough
+    float shape=mod(seed.x,4.), trail=floor(seed.x/4.)/${TRAIL - 1}., size=mod(seed.w,10.), aside=(floor(seed.w/10.)-10.)*.1;
+    float lap=${QUICK_LAP}.*seed.y, z=mod((move-seed.z)*seed.y+lap*.5,lap)-lap*.5;
+    s=vec4(shape,trail,size,smoothstep(-125.,-60.,z)); l.z=z;
+    q=vec3(position.xy*8.*size+vec2(aside,.95),z-trail*4.5*seed.y);
   `, `
     vec2 g=l.xy*8.; float d;
     if(s.x<.5) d=length(g)-2.35;
@@ -396,11 +403,11 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     d=abs(d);
     // A short exposure: soften the outline in proportion to how fast it crosses the screen.
     float px=max(fwidth(d),.0001), near=smoothstep(-34.,5.,l.z);
-    float blur=.27*length(g)/max(2.,cameraPosition.z-p.z);
+    float blur=.42*length(g)/max(2.,cameraPosition.z-p.z);
     float wide=.048, feather=max(blur,px);
     float line=(1.-smoothstep(max(0.,wide-feather*.45),wide+feather,d))*min(1.,wide*2./feather+.2);
     float halo=exp(-d*mix(9.,5.,night))*mix(.07,.10,night);
-    float gone=1.-smoothstep(8.,14.,l.z);
+    float gone=1.-smoothstep(10.,16.5,l.z);
     float ghost=s.y>0.?(1.-.85*s.y)*.36*near:1.;
     vec3 ink=s.x>1.5?mix(vec3(.80,.10,.08),vec3(1.1,.09,.06),night):mix(vec3(.16),vec3(.72),night);
     ink=mix(ink,vec3(1.1,.045,.025),accent*s.y);
@@ -455,11 +462,11 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   /** cam: from resolve(). night, road, fast: 0..1. show: how much of the car has appeared, 0..1. turn: angle of the lights around the car. */
   function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, phase = -1, show = 1, open = 0, mid = 960, half = 460 } = {}) {
     const D = LOOK.day, N = LOOK.night;
-    const margin = open ? OVERSCAN : 1, gates = THREE.MathUtils.smoothstep(fast, 0.55, 0.95);
+    const margin = open ? OVERSCAN : 1, gates = THREE.MathUtils.smoothstep(fast, 0.2, 0.75);
     aim(cam, cam.ox, cam.oy, margin);
     us.accent.value = 1 - THREE.MathUtils.smoothstep(camera.fov, POSES.fast.fov, POSES.rear.fov);
     tint(u.zenith.value, D.zenith, N.zenith, night, light); tint(u.horizon.value, D.horizon, N.horizon, night, light); tint(u.floor.value, D.floor, N.floor, night, light);
-    u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.pixelSize.value = 2 * margin * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (H * scale); u.rush.value = 0.28 + 0.72 * fast; u.front.value = Math.cos(THREE.MathUtils.degToRad(cam.az)) > 0 ? 1 : 0; u.gates.value = gates; u.open.value = open; u.light.value = light; u.mid.value = mid; u.half_.value = half;
+    u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.pixelSize.value = 2 * margin * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (H * scale); u.rush.value = 0.28 + 0.72 * fast; u.front.value = THREE.MathUtils.smoothstep(Math.cos(THREE.MathUtils.degToRad(cam.az)), -0.35, 0.35); u.gates.value = gates; u.open.value = open; u.light.value = light; u.mid.value = mid; u.half_.value = half;
     scene.environment = envs[night > 0.5 ? 1 : 0];
     scene.environmentIntensity = lerp(D.env, N.env, night) * light * (0.3 + 0.7 * Math.abs(2 * night - 1));
     scene.environmentRotation.set(turn + cam.sun + fast * .60, 0, 0);
@@ -482,7 +489,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     mirror.visible = fast < 0.9;
     wind.visible = road > 0.45; gate.visible = road > 0.35 && gates > 0;
     let near = 99, which = 0;
-    for (const [at, shape] of GATES) { const z = passing(at, move); if (Math.abs(z) < Math.abs(near)) { near = z; which = shape; } }
+    for (const [at, shape, , , pace] of GATES) { const z = passing(at, pace, move); if (Math.abs(z) < Math.abs(near)) { near = z; which = shape; } }
     beam.position.set(0, 3, near); beam.color.set(which === 2 ? 0xff3a28 : 0xffffff); beam.intensity = road * gates * lerp(2, 4, night) * Math.max(0, 1 - Math.abs(near) / 9);
     quad.material.uniforms.show.value = show;
     if (show < 1) {
