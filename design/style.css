@@ -16,7 +16,7 @@
 #stage{isolation:isolate}
 #live{isolation:isolate;overflow:hidden}
 #live>*{position:absolute;left:0;top:0;width:1920px;height:720px;transform-origin:0 0;will-change:transform,opacity}
-#live>.ground{left:-5760px;top:-1440px;width:13440px;height:3600px;transform-origin:5760px 1440px}
+#live>.ground{left:-7680px;top:-2160px;width:17280px;height:5040px;transform-origin:7680px 2160px}
 #fx{pointer-events:none}
 .i{width:36px;height:36px;display:block;flex:none;background:currentColor;mask:var(--i) center/contain no-repeat;-webkit-mask:var(--i) center/contain no-repeat}
 
@@ -378,6 +378,14 @@ h2{margin:0;font-size:34px;font-weight:600}
 #apps .grid button>span:first-child{width:104px;height:104px;border-radius:30px;background:var(--fill);display:grid;place-items:center;transition:scale .35s var(--out)}
 #apps .grid .i{width:46px;height:46px}
 #apps .grid button:active>span:first-child{scale:.88}
+#apps header{display:flex;align-items:center;justify-content:space-between}
+#apps .apps-tabs{display:flex;gap:8px}
+#apps .apps-tabs button{min-width:180px;min-height:76px;border-radius:24px;background:var(--fill)}
+#apps .apps-tabs button[aria-pressed=true]{background:var(--on);color:var(--on-ink)}
+#apps .grid[hidden]{display:none}
+#apps .installed-apps{max-height:490px;overflow-y:auto;align-content:start;touch-action:pan-y}
+#apps .installed-apps button{height:180px;opacity:1;transform:none;transition:none;min-width:0}
+#apps .installed-apps button span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Stand-in for the system launcher's activity, with a direct return path. */
 #stock{position:absolute;inset:0;display:grid;place-items:center;background:var(--ground);visibility:hidden;opacity:0;transform:scale(1.05);transition:opacity .3s,transform .45s var(--out),visibility 0s .45s}
 [data-stock] #stock{opacity:1;visibility:visible;transform:none;transition-delay:0s}
@@ -392,5 +400,9 @@ h2{margin:0;font-size:34px;font-weight:600}
 /* A real cover or station logo in place of the drawn one */
 .cover.art{background-size:cover;background-position:center}.cover.art:after{display:none}
 /* In the car the app lays Android Auto's own picture on this field */
-[data-app] #auto>:not(#soup),[data-app] #shell,[data-app] #ruler{display:none}
+[data-app] #auto>:not(#soup),[data-app] #shell,[data-app] #ruler{display:none!important}
+/* The car's computer draws the whole screen again for each change: nothing there moves without end or is blurred */
+[data-app] :is(#soup,#ghost canvas,#aura){filter:none}
+[data-app] :is(.waves path,.flow u,.bar>i,.eq i){animation:none!important}
+[data-app] [aria-pressed=true] .waves path{opacity:1}
 [data-app],[data-app] body{margin:0;overflow:hidden;background:#000}[data-app] #screen{transform-origin:0 0}

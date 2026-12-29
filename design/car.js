@@ -14,7 +14,7 @@ function create() {
   const post = (body) => fetch('car/do', { method: 'POST', body: JSON.stringify(body) }).catch(() => {});
   const flush = () => { const set = queue; queue = {}; timer = null; post({ set }); };
   const self = {
-    out: null, inside: null, range: null, avg: null, kw: null, minutes: null, tyres: null, aux: null, history: null, historyAvg: null, bt: false, profiles: null, fromText: null, aaRect: '',
+    out: null, inside: null, range: null, avg: null, kw: null, minutes: null, tyres: null, aux: null, history: null, historyAvg: null, bt: false, profiles: null, fromText: null, aaRect: '', autoShown: false,
     send: (name, value) => post({ do: name, value }),
     /** Called on every paint: what differs from what the car last said was changed on the page. */
     sync(S) {
@@ -61,14 +61,17 @@ function create() {
       const events = new EventSource('car/events');
       events.addEventListener('state', (e) => state(JSON.parse(e.data)));
       events.addEventListener('toast', (e) => ui.toast(e.data));
+      events.addEventListener('apps', (e) => ui.apps(JSON.parse(e.data)));
+      events.addEventListener('ready', (e) => { if (e.data === self.aaRect) post({ do: 'waiting', value: { key: e.data, picture: self.waiting() } }); });
+      events.addEventListener('auto', (e) => { self.autoShown = e.data === self.aaRect; });
       events.addEventListener('home', () => ui.home());
       events.addEventListener('welcome', () => ui.welcome());
       events.addEventListener('tap', (e) => ui.tap(e.data));
     },
-    /** Where Android Auto's own picture belongs, for the app that lays it there. waiting: the drifting colours, for the fade. */
+    /** Where Android Auto's own picture belongs, for the app that lays it there. waiting: the drifting colours, asked for when that picture is there. */
     place(rect, waiting) {
       const text = JSON.stringify(rect); if (text === self.aaRect) return;
-      self.aaRect = text; post({ do: 'place', value: { ...rect, waiting: rect.on ? waiting() : '' } });
+      self.aaRect = text; self.autoShown = false; self.waiting = waiting; post({ do: 'place', value: { ...rect, key: text } });
     },
   };
   return self;

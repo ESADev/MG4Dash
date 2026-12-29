@@ -9,8 +9,8 @@ export const OVERSCAN = 1.6, HOME_Y = 325;
 /** Each driving scene and the one of the other size, which shows the same moment. */
 export const TWIN = { drive: 'beside', beside: 'drive', fast: 'rush', rush: 'fast' };
 export const beside = (name) => /beside|rush/.test(name);
-// Metres a second. The quick loop covers two laps, so that its shapes do not repeat too soon.
-const SLOW = 10, QUICK = 60, PUSH = 6, EASE_OFF = 4.2, BRAKE = 2.8, TAU = 2 * Math.PI;
+// Metres a second. The quick loop covers two laps so the camera motion repeats less often.
+const SLOW = 10, QUICK = 72, PUSH = 6, EASE_OFF = 4.2, BRAKE = 2.8, TAU = 2 * Math.PI;
 export const LAP = 216, QUICK_LAP = 2 * LAP;
 /** The part of each frame for which the shutter of the fast scenes is open: half of it, as in film. */
 const SHUTTER = 0.5;
@@ -50,7 +50,7 @@ const shake = (m) => {
 /** The shaken camera, and how far the lights smear: the lens does not keep up, the more so the faster it goes. */
 function held(cam, m, amount) {
   const [x, y] = shake(m), [a, b] = shake(m - 5);
-  return [{ ...cam, ox: cam.ox + 0.45 * x * amount, oy: cam.oy + 0.45 * y * amount }, { slip: [(x - a) * 1.6 + 3, (y - b) * 1.6 - 1.5, amount] }];
+  return [{ ...cam, ox: cam.ox + 0.62 * x * amount, oy: cam.oy + 0.62 * y * amount }, { slip: [(x - a) * 1.6 + 3, (y - b) * 1.6 - 1.5, amount] }];
 }
 
 /** views: camera per pose, from the stage. Each clip: name, seconds, at(seconds) giving [camera, options]. */

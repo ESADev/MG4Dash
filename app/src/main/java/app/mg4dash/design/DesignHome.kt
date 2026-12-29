@@ -55,7 +55,7 @@ class DesignHome(private val a: AppCompatActivity) {
     private val web = GeckoView(a)
     private lateinit var server: DesignServer
     private val car = DesignCar(a, { server.tell("toast", it) }) { server.tell("state", it) }
-    private val auto = AutoField(a, { car.projection != null }) { server.tell("tap", "divider") }
+    private val auto = AutoField(a, { car.projection != null }, { event, key -> server.tell(event, key) }) { server.tell("tap", "divider") }
     private var session: GeckoSession? = null
     private var alive = false
     private var failures = 0
@@ -134,14 +134,19 @@ class DesignHome(private val a: AppCompatActivity) {
             m.optJSONObject("set")?.let { car.set(it, a.lifecycleScope); return }
             when (m.optString("do")) {
                 "place" -> place(m.getJSONObject("value"))
+                "waiting" -> m.getJSONObject("value").let { auto.uncover(it.getString("key"), it.getString("picture")) }
+                "log" -> Log.i(TAG, "clip ${m.getString("value").take(200)}")
                 "play" -> car.play(m.getBoolean("value"))
-                "skip" -> if (m.getInt("value") > 0) app.mg4dash.media.MediaHub.next() else app.mg4dash.media.MediaHub.previous()
-                "src" -> car.source(m.getString("value"))
+                "skip" -> car.skip(m.getInt("value"))
+                "src" -> car.source(m.getString("value"), a.lifecycleScope)
+                "localTrack" -> car.localTrack(m.getInt("value"))
                 "tune" -> car.tune(m.getString("value"), favourite = false)
                 "fav" -> car.tune(m.getString("value"), favourite = true)
                 "profile" -> car.profile(m.getString("value"))
                 "seek" -> car.seek(m.getDouble("value"))
                 "open" -> car.open(m.getString("value"))
+                "apps" -> server.tell("apps", car.apps().toString())
+                "launch" -> car.launch(m.getString("value"))
                 "stock" -> stock()
             }
         } catch (e: Exception) { Log.w(TAG, "command $m: $e") }
@@ -170,6 +175,7 @@ class DesignHome(private val a: AppCompatActivity) {
 
     fun destroy() {
         main.removeCallbacksAndMessages(null)
+        car.destroy()
         try { a.unregisterReceiver(screen) } catch (_: Exception) {}
         web.releaseSession()?.close(); session = null
         server.stop()
@@ -184,8 +190,10 @@ class DesignHome(private val a: AppCompatActivity) {
 
         /** Chosen, and the page and its clips are in this package (a build made without them keeps MG4Dash's home). */
         fun wanted(c: Context): Boolean = Prefs(c).designHome && packed(c)
-        fun packed(c: Context): Boolean = android.os.Build.FINGERPRINT != "robolectric" &&
-            try { c.assets.list("${DesignServer.ROOT}/media").orEmpty().any { it.endsWith(".mp4") } } catch (_: Exception) { false }
+        private var packedAssets: Boolean? = null
+        fun packed(c: Context): Boolean = packedAssets ?: (android.os.Build.FINGERPRINT != "robolectric" &&
+            try { c.assets.list("${DesignServer.ROOT}/media").orEmpty().any { it.endsWith(".mp4") } } catch (_: Exception) { false })
+            .also { packedAssets = it }
 
         /** One engine for the whole process. Nothing of it asks the network: no safe browsing lists, no reports. */
         private fun runtime(c: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(c.applicationContext, GeckoRuntimeSettings.Builder()
@@ -195,13 +203,22 @@ class DesignHome(private val a: AppCompatActivity) {
     }
 }
 
-/** Android Auto's own screen on the page's field, with the field's rounded corners and the divider's button above it. */
+/**
+ * Android Auto's own picture on the page's field. Until that picture is really drawn at its new size it waits out of
+ * sight, and the page shows its drifting colours: [tell] says "ready", the page answers with the colours of that moment
+ * ([uncover]), which give way to the picture, and "auto" lets the page stop drawing them.
+ */
 @SuppressLint("ViewConstructor")
-private class AutoField(private val a: AppCompatActivity, private val phone: () -> Boolean, private val swap: () -> Unit) : FrameLayout(a) {
+private class AutoField(private val a: AppCompatActivity, private val phone: () -> Boolean, private val tell: (String, String) -> Unit, private val swap: () -> Unit) : FrameLayout(a) {
     private var app: View? = null
     private var shown: android.content.ComponentName? = null
     private val over = Over(a)
     private val drop = Runnable { app?.let { removeView(it) }; app = null; shown = null }
+    private var want: JSONObject? = null
+    private var open = false
+    private var copyInFlight = false
+    private val sample = Bitmap.createBitmap(48, 18, Bitmap.Config.ARGB_8888)
+    private val look = Runnable { look() }
 
     init { addView(over, LayoutParams(-1, -1)) }
 
@@ -219,19 +236,62 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
             addView(view, 0)
         }
         val k = (width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) / 1920f
-        val x = v.getInt("x"); val w = v.getInt("w"); val left = v.getBoolean("left")
-        app!!.apply {
-            val p = LayoutParams((w * k).toInt(), LayoutParams.MATCH_PARENT).apply { leftMargin = (x * k).toInt() }
-            val now = layoutParams as? LayoutParams
-            if (now == null || now.width != p.width || now.leftMargin != p.leftMargin) layoutParams = p
-            place(this, true)
-        }
-        over.show(RectF(x * k, 0f, (x + w) * k, 720 * k), left, v.getInt("round") * k, v.getBoolean("day"), v.optString("bubble"), k, v.optString("waiting"))
+        val x = v.getInt("x"); val w = v.getInt("w")
+        want = v
+        val p = LayoutParams((w * k).toInt(), LayoutParams.MATCH_PARENT).apply { leftMargin = (x * k).toInt() }
+        val now = app!!.layoutParams as? LayoutParams
+        val moved = now == null || now.width != p.width || now.leftMargin != p.leftMargin
+        if (moved) app!!.layoutParams = p
+        if (open && !moved) { draw(""); tell("auto", v.getString("key")); return true }
+        open = false; over.hide(); place(app!!, false)
+        removeCallbacks(look); postDelayed(look, FIRST_LOOK_MS)
         return true
+    }
+
+    private fun draw(waiting: String) {
+        val v = want ?: return
+        val k = (width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) / 1920f
+        val x = v.getInt("x"); val w = v.getInt("w")
+        over.show(RectF(x * k, 0f, (x + w) * k, 720 * k), v.getBoolean("left"), v.getInt("round") * k, v.getBoolean("day"), v.optString("bubble"), k, waiting)
+    }
+
+    /** Is there a picture yet? A surface without one gives nothing back, or one plain colour. */
+    private fun look() {
+        val v = want ?: return
+        if (open) return
+        val surface = (app as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<SurfaceView>().firstOrNull() }
+        if (surface == null && BuildConfig.MOCK) { tell("ready", v.getString("key")); return }
+        val again = { removeCallbacks(look); postDelayed(look, NEXT_LOOK_MS); Unit }
+        if (surface == null || !surface.holder.surface.isValid || copyInFlight) { again(); return }
+        val callbackHandler = handler ?: return
+        try {
+            copyInFlight = true
+            android.view.PixelCopy.request(surface, sample, { result ->
+                copyInFlight = false
+                if (want !== v || open) return@request
+                // The phone lays its screen out for the new size a moment after the first picture
+                if (result == android.view.PixelCopy.SUCCESS && drawn()) postDelayed({ if (want === v && !open) tell("ready", v.getString("key")) }, SETTLE_MS) else again()
+            }, callbackHandler)
+        } catch (_: IllegalArgumentException) { copyInFlight = false; again() }
+    }
+
+    private fun drawn(): Boolean {
+        var low = 255; var high = 0
+        for (y in 0 until sample.height) for (x in 0 until sample.width) { val g = Color.green(sample.getPixel(x, y)); if (g < low) low = g; if (g > high) high = g }
+        return high - low > 24
+    }
+
+    fun uncover(key: String, picture: String) {
+        val v = want ?: return
+        if (open || v.getString("key") != key) return
+        open = true
+        draw(picture); app?.let { place(it, true) }
+        postDelayed({ if (open && want?.getString("key") == key) tell("auto", key) }, 150)
     }
 
     /** Its surface goes out of sight but stays: the app inside keeps running at its size. */
     fun hide() {
+        want = null; open = false; removeCallbacks(look)
         over.hide()
         app?.let { place(it, false) }
         if (!phone()) { removeCallbacks(drop); postDelayed(drop, 3_000) }
@@ -294,6 +354,9 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
     }
 
     private companion object {
+        const val FIRST_LOOK_MS = 250L
+        const val NEXT_LOOK_MS = 150L
+        const val SETTLE_MS = 450L
         // Lucide's arrow-left-right and columns-2, as on the page
         val SWAP: Path = androidx.core.graphics.PathParser.createPathFromPathData("M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4")
         val PANEL: Path = androidx.core.graphics.PathParser.createPathFromPathData("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 3v18")

@@ -38,6 +38,8 @@ import kotlin.math.roundToInt
 /** The car as the design's page knows it: its state as one JSON, and the page's changes sent to the car. */
 class DesignCar(private val a: Activity, private val say: (String) -> Unit, private val tell: (String) -> Unit) {
     private val prefs = Prefs(a)
+    private val local = LocalMusic(a, say)
+    private var localScan: kotlinx.coroutines.Job? = null
 
     /** What is read from the car itself, apart from [CarBridge.state]; read every two seconds, off the main thread. */
     private data class Slow(
@@ -62,7 +64,8 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
     /** The state goes to the page only when something in it changed. */
     private suspend fun push() {
         val night = Themes.isNight(a).let { if (prefs.themeMode == 0) it else !Themes.isLight(a) }
-        val text = withContext(Dispatchers.Default) { try { state(night).toString() } catch (e: Exception) { Log.w(TAG, "state: $e"); null } } ?: return
+        val music = local.snapshot()
+        val text = withContext(Dispatchers.Default) { try { state(night, music).toString() } catch (e: Exception) { Log.w(TAG, "state: $e"); null } } ?: return
         if (text != last) { last = text; tell(text) }
     }
 
@@ -92,7 +95,7 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
         )
     }
 
-    private fun state(night: Boolean): JSONObject {
+    private fun state(night: Boolean, music: LocalMusic.Snapshot?): JSONObject {
         val s = CarBridge.state.value; val r = slow
         val plugged = VehicleState.isPlugged(s.chargeStatus)
         val charging = plugged && VehicleState.isChargingActive(s)
@@ -130,7 +133,7 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
             put("engine", Zorst.status() == Zorst.Status.RUNNING)
             put("cylinders", ENGINES.entries.firstOrNull { it.value == zorst?.engine }?.key ?: ""); put("engineVol", zorst?.volume?.takeIf { it in 0..100 } ?: 0)
             put("profiles", r.profiles?.let { p -> JSONObject().put("names", JSONArray(p.names)).put("first", p.first ?: "").put("note", p.note) } ?: JSONObject.NULL)
-            put("media", media())
+            put("media", media(music))
         }
     }
 
@@ -177,12 +180,13 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
 
     fun art(id: String): ByteArray? = artBytes.takeIf { id == artId }
 
-    private fun media(): JSONObject {
-        val m = MediaHub.now.value
-        val picked = MediaHub.currentSource() ?: m.packageName.orEmpty()
+    private fun media(music: LocalMusic.Snapshot?): JSONObject {
+        val m = music?.now ?: MediaHub.now.value
+        val picked = if (music != null) "local" else MediaHub.currentSource() ?: m.packageName.orEmpty()
         val src = when {
             picked.startsWith(RADIO) -> "radio"
             picked == USB -> "usb"
+            picked == "local" -> "local"
             MediaHub.isAndroidAuto(picked) || picked.startsWith("com.allgo.") -> "aa"
             else -> "bt"
         }
@@ -208,6 +212,10 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
             val known = picked.isEmpty() || src != "bt" || picked == BT
             put("from", if (known) JSONObject.NULL else "${m.source} uygulamasından çalıyor")
             put("stations", if (src == "radio") stations() else JSONArray())
+            if (music != null) {
+                put("tracks", music.tracks)
+                put("track", music.index)
+            }
         }
     }
 
@@ -293,14 +301,34 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
         }
     }
 
-    fun play(want: Boolean) { if (MediaHub.now.value.playing != want) MediaHub.playPause() }
+    fun play(want: Boolean) {
+        if (local.selected) local.play(want)
+        else if (MediaHub.now.value.playing != want) MediaHub.playPause()
+    }
 
-    fun source(src: String) = MediaHub.switchTo(when (src) {
-        "radio" -> MediaHub.menuSources().firstOrNull { it.startsWith(RADIO) } ?: RADIO
-        "usb" -> USB
-        "aa" -> AA
-        else -> BT
-    })
+    fun source(src: String, scope: CoroutineScope) {
+        localScan?.cancel()
+        if (src == "local") {
+            local.select()
+            localScan = scope.launch { local.setTracks(withContext(Dispatchers.IO) { LocalMusic.scan() }) }
+            return
+        }
+        local.close()
+        MediaHub.switchTo(when (src) {
+            "radio" -> MediaHub.menuSources().firstOrNull { it.startsWith(RADIO) } ?: RADIO
+            "usb" -> USB
+            "aa" -> AA
+            else -> BT
+        })
+    }
+
+    fun skip(step: Int) {
+        if (local.selected) local.skip(step) else if (step > 0) MediaHub.next() else MediaHub.previous()
+    }
+
+    fun localTrack(index: Int) { if (local.selected) local.pick(index) }
+
+    fun destroy() { localScan?.cancel(); local.close() }
 
     fun tune(id: String, favourite: Boolean) {
         val p = id.split(':'); if (p.size != 5) return
@@ -312,7 +340,29 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
         }
     }
 
-    fun seek(part: Double) = MediaHub.seekTo((MediaHub.now.value.durationMs * part.coerceIn(0.0, 1.0)).toLong())
+    fun seek(part: Double) {
+        if (local.selected) local.seek(part) else MediaHub.seekTo((MediaHub.now.value.durationMs * part.coerceIn(0.0, 1.0)).toLong())
+    }
+
+    private var launchable = emptySet<ComponentName>()
+
+    fun apps() = JSONArray().also { list ->
+        val pm = a.packageManager
+        val entries = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) to it.loadLabel(pm).toString() }
+            .distinctBy { it.first }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.second })
+        launchable = entries.mapTo(mutableSetOf()) { it.first }
+        for ((component, label) in entries) list.put(JSONObject().put("id", component.flattenToShortString()).put("label", label))
+    }
+
+    fun launch(id: String) {
+        val component = ComponentName.unflattenFromString(id)?.takeIf { it in launchable } ?: return
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        app.mg4dash.system.CallScreenGuard.openedOnPurpose(component.packageName)
+        try { a.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { say("Uygulama artık kurulu değil") }
+    }
 
     /** The tiles of the design's app page that are other screens of the car. */
     fun open(name: String) {

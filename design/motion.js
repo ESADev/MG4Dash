@@ -1,5 +1,7 @@
 // One curve for everything that carries weight: least jerk. It starts at rest (or at the speed it already has),
 // gathers pace and comes to rest, so a move that is interrupted bends into the next one instead of restarting.
+import { car } from './car.js';
+
 export class Track {
   constructor(v) { this.v = this.to_ = v; this.speed = 0; this.k = null; }
   to(target, seconds) {
@@ -36,10 +38,11 @@ export const WAITING = {
 };
 /** Draws colours drifting from the ground to the light. stops: where each one is pure; a colour beyond them is the spark. */
 export function soup(canvas, stops = [0, 0.25, 0.5, 0.75, 1]) {
-  const W = canvas.width = 96, H = canvas.height = 36, g = canvas.getContext('2d'), img = g.createImageData(W, H);
+  // In the car fewer, larger patches: the smoothing of the enlarged picture blends them
+  const W = canvas.width = car ? 48 : 96, H = canvas.height = car ? 18 : 36, unit = 96 / W, g = canvas.getContext('2d'), img = g.createImageData(W, H);
   return (t, push, c) => {
     for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < W; x++, o += 4) {
-      const X = x / 30 + push, Y = y / 22;
+      const X = x * unit / 30 + push, Y = y * unit / 22;
       const a = noise(X + t * 0.22, Y - t * 0.13), b = noise(X * 1.1 - t * 0.17 + 40, Y + t * 0.2 + 9);
       const f = noise(X + a * 2.4 + t * 0.1, Y + b * 2.4), q = noise(X * 1.7 + b * 1.6 + 80, Y * 1.7 - a * 1.6 + t * 0.15);
       const v = Math.min(0.999, Math.max(stops[0], (f * 0.75 + q * 0.45 - 0.2) * 1.25)); let i = 0; while (v >= stops[i + 1]) i++;

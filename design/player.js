@@ -2,8 +2,9 @@
 // No WebGL: a car's graphics driver may fail to hand it a video, while every browser can show one.
 import { car } from './car.js';
 import { PARKED, TWIN, beside, reversed, route, turned } from './clips.js';
-// The ground around a picture that does not fill the screen, in widths and heights of that picture: it stands in the middle of 7 x 5
-const COLS = 7, ROWS = 5, WIDE = 56, HIGH = 40;
+// The ground around a picture that does not fill the screen, in widths and heights of that picture: it stands in the middle of 9 x 7,
+// enough for the smallest picture, that of the narrowest panel
+const COLS = 9, ROWS = 7, WIDE = 40, HIGH = 30;
 /** What goes on beyond a picture's edges: its last column to the sides; its last row above and below, more and more blurred. */
 function groundOf(picture) {
   const w = COLS * WIDE, h = ROWS * HIGH, small = new OffscreenCanvas(WIDE, HIGH), r = small.getContext('2d', { willReadFrequently: true });
@@ -20,7 +21,10 @@ function groundOf(picture) {
 export async function createPlayer(stage, look, onProgress = () => {}) {
   // Until the first picture the stage has the theme's own ground (in the dark theme the opening starts in black)
   stage.style.background = look === 'day' ? '#e2e2e2' : '#000';
-  const layer = (e, name) => { e.className = name; e.style.opacity = 0; stage.append(e); return e; };
+  // A canvas out of sight takes no part in drawing; a video stays, ready to go on
+  const hide = (e) => { e.style.opacity = 0; if (e.tagName === 'CANVAS') e.style.display = 'none'; };
+  const show = (e, alpha) => { e.style.opacity = alpha; if (e.style.display) e.style.display = ''; };
+  const layer = (e, name) => { e.className = name; hide(e); stage.append(e); return e; };
   const ground = () => layer(Object.assign(document.createElement('canvas'), { width: COLS * WIDE, height: ROWS * HIGH }), 'ground');
   let now = null, was = null, spare = ground(), other = ground(), fade = 1, fadeTime = 0.2, rate = 1, held = 0, changed = true, shownPlace = '';
 
@@ -31,8 +35,14 @@ export async function createPlayer(stage, look, onProgress = () => {}) {
     const b = await createImageBitmap(await get(name)), c = layer(Object.assign(document.createElement('canvas'), { width: b.width, height: b.height }), 'picture');
     grounds.set(name.replace(/\.\w+$/, ''), groundOf(b)); c.getContext('2d').drawImage(b, 0, 0); b.close(); return c;
   };
-  // The app reads its clips from its own package at once: there they are not copied into memory
-  await Promise.all(list.map(async (name) => files.set(name.replace(/\.\w+$/, name.endsWith('.webp') ? '.still' : ''), name.endsWith('.webp') ? await pictureOf(name) : car ? (onProgress(++got / list.length), `media/${name}`) : URL.createObjectURL(await get(name)))));
+  // The app reads its clips from its own package at once: there they are not copied into memory, and of the pictures
+  // only those of the theme shown are kept ready
+  const early = (name) => !car || name.includes(look) || /^(beside|rush)-/.test(name);
+  await Promise.all(list.map(async (name) => {
+    if (!name.endsWith('.webp')) files.set(name.replace(/\.\w+$/, ''), car ? (onProgress(++got / list.length), `media/${name}`) : URL.createObjectURL(await get(name)));
+    else if (early(name)) files.set(name.replace(/\.\w+$/, '.still'), await pictureOf(name));
+  }));
+  const picture = async (name) => { if (!files.has(`${name}.still`)) files.set(`${name}.still`, await pictureOf(`${name}.webp`)); return files.get(`${name}.still`); };
   const video = () => layer(Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }), 'picture');
   const videos = [video(), video()];
   let front = videos[0];
@@ -46,10 +56,10 @@ export async function createPlayer(stage, look, onProgress = () => {}) {
   }
   /** Takes a new picture; the one before stays as it is and the new one fades in over it. */
   function take(e, name, seconds) {
-    if (was && was.e !== e) was.e.style.opacity = 0;
+    if (was && was.e !== e) hide(was.e);
     was = now; [spare, other] = [other, spare];
     now = { e, ground: spare, from: groundsFor(name), small: beside(name), mixed: -1 };
-    if (was) { was.e.style.zIndex = 1; was.ground.style.zIndex = 0; was.e.style.opacity = 1; }
+    if (was) { was.e.style.zIndex = 1; was.ground.style.zIndex = 0; show(was.e, 1); }
     e.style.zIndex = 3; now.ground.style.zIndex = 2;
     if (was?.e === e) was = null;
     fadeTime = seconds; fade = seconds ? 0 : 1; held = 0.25; changed = true;
@@ -62,17 +72,26 @@ export async function createPlayer(stage, look, onProgress = () => {}) {
     if (part !== undefined) from = part * v.duration;
     v.loop = loop; v.playbackRate = rate;
     if (Math.abs(v.currentTime - from) > 0.001) { v.currentTime = from; await once(v, 'seeked'); }
+    const asked = performance.now();
     await v.play(); const before = front; front = v; take(v, name, seconds); before.pause();
+    if (car) {
+      const started = Math.round(performance.now() - asked), before = v.getVideoPlaybackQuality();
+      setTimeout(() => {
+        if (front !== v || v.getAttribute('src') !== url) return;
+        const after = v.getVideoPlaybackQuality();
+        car.send('log', `${name} play ${started} ms, frames ${after.totalVideoFrames - before.totalVideoFrames}, dropped ${after.droppedVideoFrames - before.droppedVideoFrames}`);
+      }, 1200);
+    }
     return v;
   }
-  const still = (name, seconds) => { front.pause(); take(files.get(`${name}.still`), name, seconds); };
+  const still = async (name, seconds) => { const e = await picture(name); front.pause(); take(e, name, seconds); };
 
   // While the car charges, every parked pose has a lit loop in place of its still, and the moves between them are lit too.
   let at = 'home', want = 'home', busy = null, wantLook = look, lit = false, wantLit = false, queued = null;
   const parked = () => PARKED.includes(at);
   const part = () => (front.currentTime / front.duration) % 1 || 0;
   const rest = async (seconds, going = false) => {
-    if (parked() && !lit) still(`${at}-${look}`, seconds);
+    if (parked() && !lit) await still(`${at}-${look}`, seconds);
     else await start(`${parked() ? 'lit-' : ''}${at}-${look}`, { loop: true, part: going ? part() : 0, seconds });
   };
   /** Until the picture of that moment is on the screen: the clock of a video runs ahead when its decoder starts late. */
@@ -134,21 +153,21 @@ export async function createPlayer(stage, look, onProgress = () => {}) {
       busy = {}; look = wantLook; lit = wantLit;
       try { const v = await start(`welcome-${look}`, { seconds }); const ui = uiAt[look]; await shown(v, ui); onUi(); await finish(v, () => false); at = want = 'home'; await rest(0.15); } finally { busy = null; run(); }
     },
-    first() { still(`home-${look}`, 0); },
+    first() { return still(`home-${look}`, 0); },
     /** Once per frame. placeOf(small): left, top and scale of the picture on the screen; small for the driving views of the panel. */
     draw(dt, placeOf) {
       if (!now) return;
       if (fade < 1) { fade = Math.min(1, fade + dt / fadeTime); changed = true; }
       // A video may need a moment for its first frame on the screen: the picture before stays under it until then
-      else if (was && (held -= dt) < 0) { was.e.style.opacity = was.ground.style.opacity = 0; was = null; changed = true; }
+      else if (was && (held -= dt) < 0) { hide(was.e); hide(was.ground); was = null; changed = true; }
       const places = [now, was].map((l) => l && placeOf(l.small)), key = places.join();
       if (changed || key !== shownPlace) {
         [now, was].forEach((l, i) => {
           if (!l) return;
           const [x, y, s] = places[i], alpha = i ? 1 : fade * fade * (3 - 2 * fade);
-          l.e.style.transform = `translate(${x}px,${y}px) scale(${s})`; l.e.style.opacity = alpha;
+          l.e.style.transform = `translate(${x}px,${y}px) scale(${s})`; show(l.e, alpha);
           l.open = x > 0.5 || y > 0.5 || x + 1920 * s < 1919.5 || y + 720 * s < 719.5;
-          l.ground.style.opacity = l.open ? alpha : 0;
+          if (l.open) show(l.ground, alpha); else hide(l.ground);
           if (l.open) l.ground.style.transform = `translate(${x}px,${y}px) scale(${s})`;
         });
         shownPlace = key; changed = false;

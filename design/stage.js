@@ -1,7 +1,7 @@
 // The car's studio: one car, two lights (day and night), one camera pose per screen.
 import * as THREE from 'three';
 import { wheel as luxuryWheel } from './wheel.js';
-import { OVERSCAN, HOME_Y, LAP, QUICK_LAP, VIEW } from './clips.js';
+import { OVERSCAN, HOME_Y, LAP, VIEW } from './clips.js';
 
 export const W = 1920, H = 720;
 /** az: 0 looks at the nose, 90 at the car's left side, 180 at the tail. h: metres from the top to the bottom of the screen at the car.
@@ -267,9 +267,9 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   scene.add(car, mirror);
 
   const val = (value) => ({ value });
-  const u = { zenith: val(new THREE.Color()), horizon: val(new THREE.Color()), floor: val(new THREE.Color()), mirror: val(0.8), night: val(0), move: val(0), road: val(0), fast: val(0), rush: val(0), pixelSize: val(0), front: val(0), aside: val(0), gates: val(1), open: val(0), light: val(1), tail: val(0), mid: val(960), half_: val(460) };
+  const u = { zenith: val(new THREE.Color()), horizon: val(new THREE.Color()), floor: val(new THREE.Color()), mirror: val(0.8), night: val(0), move: val(0), road: val(0), fast: val(0), rush: val(0), pixelSize: val(0), front: val(0), aside: val(0), open: val(0), light: val(1), tail: val(0), mid: val(960), half_: val(460) };
   const pos = 'varying vec3 p; void main(){ p=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }';
-  const shared = `varying vec3 p; uniform vec3 zenith,horizon,floorColor; uniform float mirror,night,move,road,fast,rush,pixelSize,front,aside,gates,open,light,tail,mid,half_,accent;
+  const shared = `varying vec3 p; uniform vec3 zenith,horizon,floorColor; uniform float mirror,night,move,road,fast,rush,pixelSize,front,aside,open,light,tail,mid,half_,accent;
     vec2 pixel(){ return gl_FragCoord.xy/${scale.toFixed(3)}; }
     // Respect the margins used for the controls. The open view has none: the panel cuts it wherever it ends.
     float veil(){ vec2 f=pixel(); return open>0.?1.:(1.-smoothstep(half_*.72,half_*1.02,abs(f.x-mid)))*mix(.12,1.,smoothstep(105.,215.,f.y)); }
@@ -306,7 +306,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
         vec3 matte=windBackdrop()*(1.-.42*contact);
         matte+=vec3(1.,.04,.025)*tail*tailLight*(.07+.62*accent);
         matte*=1.-vec3(0.,.26,.28)*tailLight*accent;
-        // Glints on the ground give the eye a near, fast reference against the distant gates.
+        // Glints on the ground give the eye a near, fast reference against the distant wind lines.
         // Offset the two sides. Both spacings divide the lap, including at the cut.
         float side=step(0.,p.x), x=abs(p.x), along=p.z-move;
         float lane=abs(x-1.68), grain=abs(x-2.27);
@@ -387,41 +387,6 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     float opacity=mix(mix(.36,.11,night),mix(.44,.16,night),rush);
     gl_FragColor=vec4(tint*light,stroke*tip*ends*over*mix(veil(),1.,.35)*smoothstep(.4,1.,road)*opacity*(1.+.85*red*accent));
   `);
-  // Gates come out of the distance. Perspective alone makes them expand.
-  // Each: metre of the quick lap at which it meets the car, shape (ring, square, triangle), size, and pace against the car. All share one axis.
-  // 1 would stand still; all of them rush towards us, each at a pace of its own, or they would seem slow beside the lines. Each one passes once per quick lap.
-  const GATES = [[5, 2, 1.05, 3], [31, 1, 1.7, 2.4], [46, 0, 1.15, 3.6], [77, 2, 1.5, 2.8], [92, 0, 2, 2.2], [121, 1, 0.82, 3.8], [139, 2, 1.9, 3],
-    [168, 0, 0.85, 4], [176, 1, 1.4, 2.6], [207, 0, 1.45, 3.2], [229, 2, 1.15, 3.7], [243, 1, 2, 2.5], [272, 0, 0.95, 3.4], [281, 2, 1.7, 2.3],
-    [312, 0, 1.8, 3], [333, 1, 1, 3.9], [347, 2, 1.3, 2.7], [371, 0, 1.2, 3.5], [396, 1, 1.6, 2.9], [414, 2, 0.98, 3.3]], TRAIL = 4;
-  const passing = (at, pace, move) => { const lap = QUICK_LAP * pace, z = (move - at) * pace + lap / 2; return ((z % lap) + lap) % lap - lap / 2; };
-  const gate = moving(new THREE.PlaneGeometry(1, 1), GATES.length * TRAIL, (i, c) => { const [at, shape, size, pace] = GATES[i % GATES.length]; return [shape + 4 * Math.floor(i / GATES.length), pace, at, size][c]; }, `
-    // Two values share a number where four are not enough
-    float shape=mod(seed.x,4.), trail=floor(seed.x/4.)/${TRAIL - 1}., size=seed.w;
-    float lap=${QUICK_LAP}.*seed.y, z=mod((move-seed.z)*seed.y+lap*.5,lap)-lap*.5;
-    s=vec4(shape,trail,size,smoothstep(-172.,-105.,z)); l.z=z;
-    q=vec3(position.xy*8.*size+vec2(0.,.95),z-trail*2.2*seed.y);
-  `, `
-    vec2 g=l.xy*8.; float d;
-    if(s.x<.5) d=length(g)-2.35;
-    else if(s.x<1.5) d=max(abs(g.x),abs(g.y))-2.1;
-    else d=max(-g.y,dot(vec2(abs(g.x),g.y),vec2(.8660254,.5)))-1.62;
-    d=abs(d);
-    // A short exposure: soften the outline in proportion to how fast it crosses the screen.
-    float px=max(fwidth(d),.0001), near=smoothstep(-34.,5.,l.z);
-    float blur=.8*length(g)/max(2.,cameraPosition.z-p.z);
-    float wide=.048, feather=max(blur,px);
-    float line=(1.-smoothstep(max(0.,wide-feather*.45),wide+feather,d))*min(1.,wide*2./feather+.2);
-    float halo=exp(-d*mix(9.,5.,night))*mix(.07,.10,night);
-    float gone=1.-smoothstep(13.,20.,l.z);
-    float ghost=s.y>0.?(1.-.85*s.y)*.36*near:1.;
-    vec3 ink=s.x>1.5?mix(vec3(.80,.10,.08),vec3(1.1,.09,.06),night):mix(vec3(.16),vec3(.72),night);
-    ink=mix(ink,vec3(1.1,.045,.025),accent*s.y);
-    float fade=s.w*mix(.54,.29,night)*gone*ghost*gates;
-    float margin=open>0.?1.:1.-.78*smoothstep(half_*.72,half_*1.1,abs(pixel().x-mid));
-    gl_FragColor=vec4(ink*light,min(1.,line+halo)*fade*margin*smoothstep(.35,1.,road));
-  `);
-  // The gate that passes lights the roof
-  const beam = new THREE.PointLight(0xffffff, 0, 9, 1.6); scene.add(beam);
   // Real light on the lower body and wheels, in the render only.
   const padLights = [[-1.22,-1.35],[-1.22,.2],[-1.22,1.65],[0,2.46],[1.22,.55]].map(([x,z]) => {
     const led = new THREE.PointLight(0x12ff94, 0, 1.8, 1.5);
@@ -479,14 +444,14 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
    *  pitch: degrees the nose rises. */
   function draw(cam, { night = 0, light = 1, run = 1, lamp = 1, road = 0, fast = 0, move = 0, angle = 0, turn = 0, phase = -1, show = 1, open = 0, mid = 960, half = 460, slip = [0, 0, 0], pitch = 0 } = {}) {
     const D = LOOK.day, N = LOOK.night;
-    const margin = open ? OVERSCAN : 1, gates = THREE.MathUtils.smoothstep(fast, 0.2, 0.75);
+    const margin = open ? OVERSCAN : 1;
     aim(cam, cam.ox, cam.oy, margin);
     // How far the car stands from the place the framing meant for it
     u.aside.value = 0;
     if (cam.pan) { const place = () => new THREE.Vector3(0, cam.ty, 0).project(camera).x * W / 2, at = place(); aim({ ...cam, pan: 0 }, cam.ox, cam.oy, margin); u.aside.value = at - place(); aim(cam, cam.ox, cam.oy, margin); }
     us.accent.value = 1 - THREE.MathUtils.smoothstep(camera.fov, POSES.fast.fov, POSES.rear.fov);
     tint(u.zenith.value, D.zenith, N.zenith, night, light); tint(u.horizon.value, D.horizon, N.horizon, night, light); tint(u.floor.value, D.floor, N.floor, night, light);
-    u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.pixelSize.value = 2 * margin * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (H * scale); u.rush.value = 0.28 + 0.72 * fast; u.front.value = THREE.MathUtils.smoothstep(Math.cos(THREE.MathUtils.degToRad(cam.az)), -0.35, 0.35); u.gates.value = gates; u.open.value = open; u.light.value = light; u.mid.value = mid; u.half_.value = half;
+    u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.pixelSize.value = 2 * margin * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (H * scale); u.rush.value = 0.28 + 0.72 * fast; u.front.value = THREE.MathUtils.smoothstep(Math.cos(THREE.MathUtils.degToRad(cam.az)), -0.35, 0.35); u.open.value = open; u.light.value = light; u.mid.value = mid; u.half_.value = half;
     scene.environment = envs[night > 0.5 ? 1 : 0];
     scene.environmentIntensity = lerp(D.env, N.env, night) * light * (0.3 + 0.7 * Math.abs(2 * night - 1));
     scene.environmentRotation.set(turn + cam.sun + fast * .60, 0, 0);
@@ -508,10 +473,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     }
     // Under a road that hides it the mirrored car would still cover the lines below
     mirror.visible = fast < 0.9;
-    wind.visible = road > 0.45; gate.visible = road > 0.35 && gates > 0;
-    let near = 99, which = 0;
-    for (const [at, shape, , pace] of GATES) { const z = passing(at, pace, move); if (Math.abs(z) < Math.abs(near)) { near = z; which = shape; } }
-    beam.position.set(0, 3, near); beam.color.set(which === 2 ? 0xff3a28 : 0xffffff); beam.intensity = road * gates * lerp(2, 4, night) * Math.max(0, 1 - Math.abs(near) / 9);
+    wind.visible = road > 0.45;
     quad.material.uniforms.show.value = show; quad.material.uniforms.slip.value.set(slip[0], -slip[1], slip[2]); quad.material.uniforms.wide.value = margin;
     if (show < 1) {
       bare ??= new THREE.WebGLRenderTarget(W * scale, H * scale, { type: THREE.HalfFloatType });

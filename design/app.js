@@ -215,7 +215,44 @@ $('#music').innerHTML = `<canvas id="aura"></canvas>
     <canvas id="soup"></canvas>`;
 }
 const APPS = [['navigation', 'Android Auto', 'split'], ['radio', 'Radyo', 'src:radio'], ['music', 'Müzik', 'music'], ['phone', 'Telefon'], ['camera', '360° kamera'], ['gauge', 'MG4 Control'], ['map', 'Navigasyon'], ['folder', 'Dosyalar'], ['settings', 'Ayarlar', 'page:settings'], ['square-parking', 'Park yardımı'], ['chart-column', 'Yolculuklar'], ['life-buoy', 'Kılavuz'], ['mic', 'Sesli komut'], ['panels-top-left', 'Orijinal MG ekranı', 'stock']];
-$('#apps').innerHTML = `<h2>Uygulamalar</h2><div class="grid">${APPS.map(([i, t, a], n) => `<button style="--n:${n};--m:${APPS.length - n}" data-a="${a || `none:${t}`}"><span>${ic(i)}</span><span>${t}</span></button>`).join('')}</div>`;
+const appPage = $('#apps');
+appPage.innerHTML = `<header><h2>Uygulamalar</h2>${car ? '<div class="apps-tabs"><button data-a="appTab:pinned" aria-pressed="true">Kısayollar</button><button data-a="appTab:all" aria-pressed="false">Tümü</button></div>' : ''}</header>
+  <div class="grid pinned-apps">${APPS.map(([i, t, a], n) => `<button style="--n:${n};--m:${APPS.length - n}" data-a="${a || `none:${t}`}"><span>${ic(i)}</span><span>${t}</span></button>`).join('')}</div>
+  <div class="grid installed-apps" hidden></div>`;
+let appTab = 'pinned', installed = [];
+function showAppTab(tab) {
+  appTab = tab;
+  $('.pinned-apps', appPage).hidden = tab !== 'pinned';
+  $('.installed-apps', appPage).hidden = tab !== 'all';
+  $$('.apps-tabs button', appPage).forEach((button) => button.setAttribute('aria-pressed', button.dataset.a === `appTab:${tab}`));
+  if (tab === 'all') car?.send('apps');
+}
+function showInstalled(apps) {
+  installed = apps;
+  const grid = $('.installed-apps', appPage), list = document.createDocumentFragment();
+  apps.forEach(({ label }, i) => {
+    const button = document.createElement('button'), name = document.createElement('span');
+    button.dataset.a = `launch:${i}`;
+    button.innerHTML = `<span>${ic('layout-grid')}</span>`;
+    name.textContent = label;
+    button.append(name);
+    list.append(button);
+  });
+  if (!apps.length) { const message = document.createElement('p'); message.textContent = 'Açılabilir uygulama bulunamadı.'; list.append(message); }
+  grid.replaceChildren(list);
+}
+let appsTouch;
+appPage.addEventListener('touchstart', (e) => { appsTouch = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+appPage.addEventListener('touchend', (e) => {
+  if (!car || !appsTouch) return;
+  const touch = e.changedTouches[0], dx = touch.clientX - appsTouch.clientX, dy = touch.clientY - appsTouch.clientY;
+  appsTouch = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+    e.preventDefault();
+    showAppTab(appTab === 'pinned' ? 'all' : 'pinned');
+  }
+}, { passive: false });
+appPage.addEventListener('touchcancel', () => { appsTouch = null; });
 
 $('#stock').innerHTML = `<div class="stock-preview">
   ${ic('panels-top-left', 78)}<h2>Orijinal MG ekranı</h2>
@@ -518,6 +555,8 @@ const DO = {
     setTimeout(() => { mood(); paint(); for (const e of $$('.cover')) anim(e, [{ translate: `${x * 1.5}px 0`, scale: 0.86, opacity: 0 }, { translate: '0 0', opacity: 1 }], 560); for (const e of $$('.title:not(.m-list *)')) anim(e, [{ translate: `${x}px 0`, opacity: 0 }, { translate: '0 0', opacity: 1 }], 640); }, reduced ? 0 : 130 / rate);
   },
   none(t, b) { anim($('span', b), [0, -5, 5, -3, 0].map((x) => ({ translate: `${x}px 0` })), 360, 'ease-out'); toast(`${t} bu önizlemede açılmıyor`); },
+  appTab: showAppTab,
+  launch(i) { const entry = installed[Number(i)]; if (entry) car?.send('launch', entry.id); },
   /** Choosing Custom opens its settings, choosing it again opens them again. */
   mode(v) { S.mode = v; S.sheet = v === 'Özel'; }, closeSheet() { S.sheet = false; },
   /** The first press after a start applies the first profile, then they take turns. */
@@ -648,12 +687,14 @@ function setCar(v, resume) {
 
 // ── One loop draws everything ────────────────────────────────────────────────
 const fx = $('#fx'), g = fx.getContext('2d'), auto = $('#auto'), ghost = $('#ghost'), side = $('#side');
-let last = performance.now(), fxOn = false, shownWide = -1, shownFlip = -1, shownBeside = -1, shownCompact = -1;
+let last = performance.now(), fxOn = false, soupShown = -1, songShown = '', shownWide = -1, shownFlip = -1, shownBeside = -1, shownCompact = -1;
 /** The player fills what the launcher has: all of it beside the rail, or the panel. */
 function layout() { const m = $('#music').style; m.left = S.split ? `${panelLeft()}px` : '120px'; m.width = `${S.split ? panelWidth() : 1800}px`; }
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, Math.max(0, now - last) / 1000) * rate, t = now / 1000; last = now;
+  // The car's computer draws 30 even pictures a second rather than 60 uneven ones
+  if (car && now - last < 30) return;
+  const dt = Math.min(car ? 0.1 : 0.05, Math.max(0, now - last) / 1000) * rate, t = now / 1000; last = now;
   for (const k in T) T[k].step(dt);
   if (drag?.moved) { T.wide.v += (drag.x - T.wide.v) * (1 - Math.exp(-dt * 28)); T.wide.to_ = T.wide.v; T.wide.k = null; }
   S.speed = T.speed.v; if (S.car === 'drive') pace();
@@ -688,7 +729,9 @@ function frame(now) {
     screen.style.setProperty('--panel', `${wide}px`); screen.style.setProperty('--panel-x', `${left}px`);
     side.style.width = `${panelWidth()}px`; side.style.left = `${left}px`; $('#music').style.opacity = side.style.opacity = clamp((wide - 170) / 150, 0, 1); if (S.split && S.music) layout();
   }
-  const s = T.soup.v; $('#soup').style.opacity = s;
+  // The colours stay until Android Auto's own picture is really there
+  const s = car && S.split && !car.autoShown ? 1 : T.soup.v;
+  if (s !== soupShown) $('#soup').style.opacity = soupShown = s;
   if (s > 0.002 && wide < 1915) { const at = -wide / 900 + seam; sweep(reduced ? 0 : t, at, WAITING[S.look]); if (push) sweepBehind(reduced ? 0 : t, at + 7, WAITING[S.look]); }
   if (car) {
     // Android Auto's own picture lies exactly on its field while nothing moves; otherwise the field here is seen
@@ -701,9 +744,10 @@ function frame(now) {
     aura(reduced ? 0 : t * 0.45, 3, air);
   }
   if (S.play && !document.hidden) { song_ += dt / (current()[5] || 1e9); if (car) song_ = Math.min(1, song_); else if (song_ >= 1) DO.change(() => { S.song = nextSong(1); }, 1); }
-  for (const e of $$('[data-time]')) e.style.transform = filled(song_);
+  const time = filled(car ? Math.round(song_ * 200) / 200 : song_);
+  if (time !== songShown || !car) { songShown = time; for (const e of $$('[data-time]')) e.style.transform = time; }
   fanSpeed += ((S.oto ? 2 : S.fan * 7 / 11) * 95 - fanSpeed) * (1 - Math.exp(-dt * 1.8));
-  if (fanSpeed > 1 && !reduced) { fanAngle = (fanAngle + fanSpeed * dt) % 360; for (const e of $$('.page.now .fan')) e.style.rotate = `${fanAngle}deg`; }
+  if (fanSpeed > 1 && !reduced && (!car || (S.page === 'climate' && !S.split))) { fanAngle = (fanAngle + fanSpeed * dt) % 360; for (const e of $$('.page.now .fan')) e.style.rotate = `${fanAngle}deg`; }
   overlay(now);
 }
 
@@ -792,7 +836,7 @@ if (car) {
   });
   $('#seek').addEventListener('change', (e) => car.send('seek', e.target.value / 1000));
   car.start({
-    S, sources: SOURCES, toast, mood, paint, pressures, history: drawHistory,
+    S, sources: SOURCES, toast, mood, paint, pressures, history: drawHistory, apps: showInstalled,
     favourites(names) { favourites.clear(); for (const n of names) favourites.add(n); },
     change(put) { DO.change(put, 1); },
     position(part) { if (!current()[5]) song_ = 0; else if (document.activeElement !== $('#seek') && Math.abs(part - song_) * (current()[5] || 1) > 2) song_ = clamp(part, 0, 1); },
