@@ -21,7 +21,7 @@ const warmKey = (id, icon, text, name, levels) => `<button class="key warm" data
 const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:${y}px;${w ? `width:${w}px;` : ''}--n:${n};${more}">${html}</div>`;
 const S = { page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', power: 'Normal', steer: 'Normal', pedal: 'Normal', sheet: false, regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
   stations: 'fav', current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: localStorage.getItem('flip') === 'left', sound: localStorage.getItem('sound') !== 'off',
-  moving: false, fast: false, fastAt: Number(localStorage.getItem('fastAt')) || 100, scene: true,
+  moving: false, fast: false, fastAt: clamp(Number(localStorage.getItem('fastAt')) || 100, 20, 150), scene: true,
   ac: true, oto: true, air: 1, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, sis: false, yuz: true, ayak: false, cam: false,
   engine: false, engineKey: localStorage.getItem('engineKey') !== 'off', cylinders: '4 silindir', engineVol: 50 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -108,7 +108,8 @@ $('#ui').innerHTML = `
   ${at(1440, 36, 432, 2, `<button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button>`)}
   ${at(1440, 172, 432, 3, `<div class="player"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}<span class="from" data-from></span></button><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
   ${at(168, 572, 124, 4, key('engine', 'engine', '', 'aria-label="Motor sesi"'), 'z-index:1')}
-  ${at(0, 572, 0, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 11, 1)}</div></div><div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`, 'left:var(--climate);width:calc(1752px - var(--climate))').replace('<div style', '<div class="climate-box" style')}
+  ${at(0, 572, 0, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 11, 1)}</div></div>`, 'left:var(--climate)').replace('<div style', '<div class="climate-box" style')}
+  ${at(1440, 584, 432, 5, `<div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
 </section>
 <section class="page" data-page="climate" style="--from:60px">
   ${at(944, 32, 928, 0, `<div class="row" style="justify-content:space-between"><h2>Klima</h2><span class="soft">Dışarısı 9°, içerisi 18°</span></div>`)}
@@ -153,8 +154,7 @@ $('#ui').innerHTML = `
   ${at(1100, 48, 772, 0, '<h2>Sürüş ekranı ayarları</h2>')}
   ${at(1100, 140, 772, 1, `<div class="energy-row">${key('scene', 'car', 'Sürüş animasyonu')}${key('sound', 'volume-2', 'Tuş sesi')}</div>`)}
   ${at(1100, 256, 772, 2, key('engineKey', 'engine', 'Ana ekranda motor sesi düğmesi', 'style="width:100%"'))}
-  ${at(1100, 372, 772, 2, `${slide('fastAt', 'gauge', 'Hızlı sahneye geçiş', 60, 160, 5)}<p class="soft" style="margin:18px 4px 0;line-height:1.4">Bu hızın üstünde hızlı sürüş sahnesi başlar. Hız 5 km/sa altına düşünce normal sahneye döner.</p>`)}
-  ${at(1100, 576, 772, 3, `<button class="key" style="width:100%" data-a="try">${ic('chevrons-right')}Hızlı sahneyi dene</button>`)}
+  ${at(1100, 372, 772, 2, `${slide('fastAt', 'gauge', 'Hızlı sahneye geçiş', 20, 150, 5)}<p class="soft" style="margin:18px 4px 0;line-height:1.4">Bu hızın üstünde hızlı sürüş sahnesi başlar. Hız 5 km/sa altına düşünce normal sahneye döner.</p>`)}
 </section>
 <section id="side">
   <div class="side-clock clock" data-v="clock"></div>
@@ -222,7 +222,7 @@ const V = { date: () => new Date().toLocaleDateString('tr-TR', { day: 'numeric',
   }, kw: () => (charging() ? `${tr(acPower[S.current])} kW` : '') };
 /** A fill slides in under its rounded frame. Scaling it would squeeze its round end. */
 const filled = (part) => `translateX(${(part - 1) * 100}%)`;
-const RANGE = { fan: [0, 11], limit: [40, 100], fastAt: [60, 160], engineVol: [0, 100] };
+const RANGE = { fan: [0, 11], limit: [40, 100], fastAt: [20, 150], engineVol: [0, 100] };
 const number = (t) => parseFloat(t.replace(/[^\d,]/g, '').replace(',', '.'));
 /** Only the characters that change move: upwards when the value grows, downwards when it falls. */
 function roll(e, text) {
@@ -477,16 +477,6 @@ const DO = {
   /** Choosing Custom opens its settings, choosing it again opens them again. */
   mode(v) { S.mode = v; S.sheet = v === 'Özel'; }, closeSheet() { S.sheet = false; },
   engineSheet() { S.sheet = S.sheet === 'engine' ? false : 'engine'; }, cylinders(v) { S.cylinders = v; }, power(v) { S.power = v; }, steer(v) { S.steer = v; }, pedal(v) { S.pedal = v; }, regen(v) { S.regen = v; }, side(v, b) { S.side = v; bump($('.i', b), [{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], 420); },
-  try() {
-    S.page = 'home'; S.scene = true;
-    const { car, paused, chargeLock } = S;
-    setCar('drive'); setGoal(S.fastAt + 25);
-    clearTimeout(DO.back);
-    DO.back = setTimeout(() => {
-      if (car === 'drive') setGoal(72);
-      else setCar(car, { paused, chargeLock });
-    }, 11000 / rate);
-  },
 };
 const TAP = { ac: [{ rotate: '0deg' }, { rotate: '180deg' }], yuz: [{ translate: '0 0' }, { translate: '6px -6px' }, { translate: '0 0' }], ayak: [{ translate: '0 0' }, { translate: '0 7px' }, { translate: '0 0' }], cam: [{ translate: '0 0' }, { translate: '8px 0' }, { translate: '0 0' }], arka: [{ translate: '0 0' }, { translate: '0 -6px' }, { translate: '0 0' }], dir: [0, -28, 22, -8, 0].map((r) => ({ rotate: `${r}deg` })), hiz: [0, 26, -8, 0].map((r) => ({ rotate: `${r}deg` })), scene: [{ translate: '0 0' }, { translate: '14px 0' }, { translate: '0 0' }] };
 screen.addEventListener('pointerdown', (e) => { const b = e.target.closest('.key'); if (!b) return; const r = b.getBoundingClientRect(); b.style.setProperty('--px', `${(e.clientX - r.left) / r.width * 100}%`); b.style.setProperty('--py', `${(e.clientY - r.top) / r.height * 100}%`); });
@@ -704,13 +694,13 @@ function fit() {
 }
 trim.addEventListener('input', () => { localStorage.setItem('trim', trim.value); fit(); });
 addEventListener('resize', fit);
-$('#speed').addEventListener('input', (e) => { clearTimeout(DO.back); const v = Number(e.target.value); if (S.car !== 'drive') setCar('drive'); setGoal(v); });
+$('#speed').addEventListener('input', (e) => { const v = Number(e.target.value); if (S.car !== 'drive') setCar('drive'); setGoal(v); });
 $('#shell').addEventListener('change', (e) => {
   const { name, value } = e.target;
   if (name === 'phone') return setConnection(value === 'on');
   if (name === 'zoom') return fit();
   if (name === 'rate') { rate = Number(value); player.speed(rate); for (const a of document.getAnimations()) a.playbackRate = rate; return; }
-  if (name === 'car') { clearTimeout(DO.back); return setCar(value); }
+  if (name === 'car') return setCar(value);
   if (name === 'look') return followLook();
 });
 document.addEventListener('transitionrun', () => { if (rate !== 1) for (const a of document.getAnimations()) a.playbackRate = rate; });
