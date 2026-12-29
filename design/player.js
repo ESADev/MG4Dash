@@ -72,7 +72,7 @@ export async function createPlayer(canvas, look, onProgress = () => {}) {
           // A speed change can reverse mid-orbit. The return clip takes over at the same camera.
           let to = want, from = 0;
           for (;;) {
-            const v = await start(`${at}-${to}-${look}`, { from, seconds: from ? 0.08 : 0.25 });
+            const v = await start(`${at}-${to}-${look}`, { from, seconds: from ? 0.3 : 0.12 });
             await finish(v, () => {
               const stopping = PARKED.includes(want);
               v.playbackRate = rate * (stopping ? 1.7 : 1);

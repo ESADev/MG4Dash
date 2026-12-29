@@ -261,9 +261,9 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
   scene.add(car, mirror);
 
   const val = (value) => ({ value });
-  const u = { zenith: val(new THREE.Color()), horizon: val(new THREE.Color()), floor: val(new THREE.Color()), mirror: val(0.8), night: val(0), move: val(0), road: val(0), fast: val(0), rush: val(0), pixelSize: val(0), front: val(0), gates: val(1), open: val(0), light: val(1), tail: val(0), mid: val(960), half_: val(460) };
+  const u = { zenith: val(new THREE.Color()), horizon: val(new THREE.Color()), floor: val(new THREE.Color()), mirror: val(0.8), night: val(0), move: val(0), road: val(0), fast: val(0), rush: val(0), pixelSize: val(0), front: val(0), aside: val(0), gates: val(1), open: val(0), light: val(1), tail: val(0), mid: val(960), half_: val(460) };
   const pos = 'varying vec3 p; void main(){ p=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }';
-  const shared = `varying vec3 p; uniform vec3 zenith,horizon,floorColor; uniform float mirror,night,move,road,fast,rush,pixelSize,front,gates,open,light,tail,mid,half_,accent;
+  const shared = `varying vec3 p; uniform vec3 zenith,horizon,floorColor; uniform float mirror,night,move,road,fast,rush,pixelSize,front,aside,gates,open,light,tail,mid,half_,accent;
     vec2 pixel(){ return gl_FragCoord.xy/${scale.toFixed(3)}; }
     // Respect the margins used for the controls. The open view has none: the panel cuts it wherever it ends.
     float veil(){ vec2 f=pixel(); return open>0.?1.:(1.-smoothstep(half_*.72,half_*1.02,abs(f.x-mid)))*mix(.12,1.,smoothstep(105.,215.,f.y)); }
@@ -365,7 +365,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     q=c+wide*position.x*max(mix(.016,.05,seed.y*seed.y)*mix(1.,1.5,rush)*mix(1.7,1.,night),away*pixelSize*1.5);
   `, `
     // None is drawn over the car itself
-    vec2 f=(pixel()-vec2(960.,${H - HOME_Y}.))*mix(1.,${OVERSCAN},open)/mix(vec2(415.,215.),vec2(240.,180.),fast);
+    vec2 f=(pixel()-vec2(960.+aside,${H - HOME_Y}.))*mix(1.,${OVERSCAN},open)/mix(vec2(415.,215.),vec2(240.,180.),fast);
     float hole=smoothstep(.75,1.35,length(f)), over=mix(p.z>-2.?hole:1.,p.z<2.?hole:1.,front);
     // One that brushes the lens would be a bar across the picture
     float close=smoothstep(1.6,4.5,distance(cameraPosition,p));
@@ -454,7 +454,8 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     camera.fov = Math.exp(p.lens ?? Math.log(p.fov)); const away = p.h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     camera.near = Math.max(0.1, away - 30); camera.far = away + 220;
     camera.position.set(-Math.sin(a) * Math.cos(e) * away, p.ty + Math.sin(e) * away, -Math.cos(a) * Math.cos(e) * away);
-    camera.lookAt(0, p.ty, 0);
+    // Left behind by the car, the camera and what it looks at stand further back on the road
+    const lag = p.lag ?? 0; camera.position.z += lag; camera.lookAt(0, p.ty, lag);
     // Extend the frame around the parked car without moving the camera, even on a narrow panel.
     camera.setViewOffset(W, H, W / 2 - ox - (margin - 1) * W / 2, H / 2 - oy - (margin - 1) * HOME_Y, W * margin, H * margin);
     camera.updateMatrixWorld();
@@ -464,7 +465,7 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     aim(p, W / 2, H / 2);
     const lo = [9, 9], hi = [-9, -9], v = new THREE.Vector3();
     for (const o of outline) { v.copy(o).project(camera); lo[0] = Math.min(lo[0], v.x); hi[0] = Math.max(hi[0], v.x); lo[1] = Math.min(lo[1], v.y); hi[1] = Math.max(hi[1], v.y); }
-    return { az: p.az, el: p.el, h: p.h, ty: p.ty, lens: Math.log(p.fov), sun: p.sun ?? 0, ox: p.x - (lo[0] + hi[0]) / 2 * W / 2, oy: p.y + (lo[1] + hi[1]) / 2 * H / 2 };
+    return { az: p.az, el: p.el, h: p.h, ty: p.ty, lag: 0, lens: Math.log(p.fov), sun: p.sun ?? 0, ox: p.x - (lo[0] + hi[0]) / 2 * W / 2, oy: p.y + (lo[1] + hi[1]) / 2 * H / 2 };
   }
   const tint = (into, a, b, n, light) => into.set(a).lerp(new THREE.Color(b), n).multiplyScalar(light), lerp = THREE.MathUtils.lerp;
   /** cam: from resolve(). night, road, fast: 0..1. show: how much of the car has appeared, 0..1. turn: angle of the lights around the car. */
@@ -472,6 +473,8 @@ export async function createStage(canvas, { size = 1, soft = 2 } = {}) {
     const D = LOOK.day, N = LOOK.night;
     const margin = open ? OVERSCAN : 1, gates = THREE.MathUtils.smoothstep(fast, 0.2, 0.75);
     aim(cam, cam.ox, cam.oy, margin);
+    const place = (z) => new THREE.Vector3(0, cam.ty, z).project(camera).x * W / 2;
+    u.aside.value = cam.lag ? place(0) - place(cam.lag) : 0;
     us.accent.value = 1 - THREE.MathUtils.smoothstep(camera.fov, POSES.fast.fov, POSES.rear.fov);
     tint(u.zenith.value, D.zenith, N.zenith, night, light); tint(u.horizon.value, D.horizon, N.horizon, night, light); tint(u.floor.value, D.floor, N.floor, night, light);
     u.mirror.value = lerp(D.mirror, N.mirror, night); u.night.value = night; u.move.value = move; u.road.value = road; u.fast.value = fast; u.pixelSize.value = 2 * margin * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (H * scale); u.rush.value = 0.28 + 0.72 * fast; u.front.value = THREE.MathUtils.smoothstep(Math.cos(THREE.MathUtils.degToRad(cam.az)), -0.35, 0.35); u.gates.value = gates; u.open.value = open; u.light.value = light; u.mid.value = mid; u.half_.value = half;
