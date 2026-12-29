@@ -386,7 +386,8 @@ function reveal(ms) { clearTimeout(settle); settle = setTimeout(() => { if (!dra
 function setPanel(w, seconds) { panel = w; T.wide.to(w, reduced ? 0 : seconds); paint(); }
 
 const bump = (e, frames, ms) => anim(e, frames, ms, 'cubic-bezier(.3,1.5,.5,1)');
-const RAILMOVE = { home: [{ translate: '0 0' }, { translate: '0 -7px' }, { translate: '0 0' }], climate: [{ rotate: '0deg' }, { rotate: '240deg' }], energy: [{ scale: 1, rotate: '0deg' }, { scale: 1.25, rotate: '-10deg' }, { scale: 1, rotate: '0deg' }], vehicle: [{ translate: '0 0' }, { translate: '9px 0' }, { translate: '0 0' }], phone: [0, -14, 12, -8, 5, 0].map((r) => ({ rotate: `${r}deg` })), apps: [{ scale: 1 }, { scale: 0.72 }, { scale: 1 }] };
+// A turn has to end on the picture it began with, or the icon jumps when the animation lets go of it.
+const RAILMOVE = { home: [{ translate: '0 0' }, { translate: '0 -7px' }, { translate: '0 0' }], climate: [{ rotate: '0deg' }, { rotate: '360deg' }], energy: [{ scale: 1, rotate: '0deg' }, { scale: 1.25, rotate: '-10deg' }, { scale: 1, rotate: '0deg' }], vehicle: [{ translate: '0 0' }, { translate: '9px 0' }, { translate: '0 0' }], phone: [0, -14, 12, -8, 5, 0].map((r) => ({ rotate: `${r}deg` })), apps: [{ scale: 1 }, { scale: 0.72 }, { scale: 1 }] };
 const DO = {
   stock() { S.stock = true; },
   backHome() { S.stock = S.apps = false; S.page = 'home'; },
@@ -417,7 +418,7 @@ const DO = {
   pick(i) { const d = Number(i) - S.song; if (d) DO.change(() => { S.song = Number(i); S.play = true; }, Math.sign(d)); },
   page(p, b) {
     if (p !== 'phone') S.music = false;
-    if (b.dataset.p) anim($('.i', b), RAILMOVE[p], 620, 'cubic-bezier(.3,.7,.2,1)');
+    if (b.dataset.p) anim($('.i', b), RAILMOVE[p], p === 'climate' ? 1000 : 620, 'cubic-bezier(.3,.7,.2,1)');
     if (p === 'phone') return toast(S.connected ? 'Telefon ekranı bu önizlemede yok' : 'Telefon bağlı değil');
     if (p === 'apps') { S.apps = !S.apps; if (S.page === 'settings') { S.page = 'home'; S.apps = true; } } else { S.apps = false; S.page = p; }
   },
