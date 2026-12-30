@@ -148,6 +148,7 @@ class DesignHome(private val a: AppCompatActivity) {
             m.optJSONObject("set")?.let { car.set(it, a.lifecycleScope); return }
             when (m.optString("do")) {
                 "place" -> place(m.getJSONObject("value"))
+                "stopCharge" -> car.stopCharge()
                 "aaLayout" -> {
                     val layout = m.getJSONObject("value")
                     val width = layout.getInt("width")
@@ -218,7 +219,7 @@ class DesignHome(private val a: AppCompatActivity) {
         fun ownPanel(c: Context, on: Boolean) {
             try { android.provider.Settings.Global.putInt(c.contentResolver, "mg4dash.aa_panel", if (on) 1 else 0) } catch (e: SecurityException) { Log.w(TAG, "aa_panel: $e") }
         }
-
+ 
         /** Chosen, and the page and its clips are in this package (a build made without them keeps MG4Dash's home). */
         fun wanted(c: Context): Boolean = Prefs(c).designHome && packed(c)
         private var packedAssets: Boolean? = null

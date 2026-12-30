@@ -323,9 +323,10 @@ h2{margin:0;font-size:34px;font-weight:600}
 .mini-ctl{display:flex;gap:12px}.mini-ctl [data-a="skip:-1"]{display:none}
 .side-tabs{top:596px}.tabs{--count:3}
 .side-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.side-controls .key{min-width:0;padding:4px}
+.side-controls .key{min-width:0;padding:4px!important;gap:8px}
+.side-controls .key.warm{flex-direction:column}
 .side-controls [data-a=profile] span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-@container (width < 600px) or (width >= 920px){
+@container (width < 600px) or (width >= 980px){
   .side-controls{grid-template-columns:repeat(6,minmax(0,1fr))}
   .side-controls .key{grid-column:span 2}
   .side-controls .key:nth-child(n+4){grid-column:span 3}
@@ -343,7 +344,7 @@ h2{margin:0;font-size:34px;font-weight:600}
   #side .charge-editor .slide .i{display:block}
   #side .charge-editor .slide>span{padding:0 24px;gap:16px;font-size:24px}
 }
-@container (width < 600px) or (width >= 920px){
+@container (width < 600px) or (width >= 980px){
   #sidebody .mini{height:216px}
   [data-side=media] .mini{display:block;padding:4px 0;border-radius:26px;background:color-mix(in oklab,var(--c2) 24%,var(--fill))}
   [data-look=day] [data-side=media] .mini{background:linear-gradient(160deg,color-mix(in oklab,var(--c1) 20%,white),color-mix(in oklab,var(--c2) 12%,white));box-shadow:0 1px 2px #00000014,0 10px 26px #0000001a}
@@ -367,7 +368,7 @@ h2{margin:0;font-size:34px;font-weight:600}
   #side .line>.soft{font-size:20px}
 }
 /* Wide enough for all three blocks: no tabs, more room for the car */
-@container (width >= 920px){
+@container (width >= 980px){
   #side .status{top:392px}
   #side .side-tabs{display:none}
   .side-sheet .sheet{left:auto;width:600px}
@@ -437,6 +438,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 .battery-heat .heat-warning,.battery-heat[data-warning] .battery-heat-symbol{display:none}
 .battery-heat[data-warning] .heat-warning{display:inline-block}
 .key.battery-heat[inert]{opacity:0;translate:0 8px;pointer-events:none}
+.page.now .key.battery-heat[data-home-heat]:not([inert]){pointer-events:auto}
 #side .side-battery-heat{right:var(--pad);top:24px}
 #side .side-battery-heat .key{width:76px;height:76px;min-width:76px;min-height:76px;padding:0;justify-content:center}
 #side .battery-heat-label{display:none}
