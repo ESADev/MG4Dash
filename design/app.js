@@ -77,7 +77,8 @@ const engineSheet = () => `<div class="sheet engine-sheet" role="group" aria-lab
 // The profile key: MG4Control's own profiles, two of them in turn. Each shows its name or, when one is chosen, an icon.
 const PROFILE_ICONS = [['', 'İsim'], ['leaf', 'Yaprak'], ['rocket', 'Roket'], ['house', 'Ev'], ['briefcase', 'İş'], ['route', 'Yol'], ['snowflake', 'Kar'], ['users', 'Aile'], ['star', 'Yıldız']];
 const profileNames = () => (car ? car.profiles?.names ?? [] : ['Konfor', 'Ekonomi', 'Spor', 'Kış', 'Uzun yol']);
-const picked = JSON.parse(localStorage.getItem('profiles') || '[{},{}]');
+// Until others are chosen, the first press shows a leaf and the second a rocket
+const picked = JSON.parse(localStorage.getItem('profiles') || '[{},{}]').map((p, i) => ({ icon: ['leaf', 'rocket'][i], ...p }));
 /** MG4Control applies its default at boot. The two saved button assignments still take precedence. */
 function profiles() {
   const names = profileNames(), second = picked[1].name ?? (car?.profiles?.first || names[0]);
