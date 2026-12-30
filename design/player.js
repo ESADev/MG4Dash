@@ -21,13 +21,10 @@ function groundOf(picture) {
 export async function createPlayer(stage, look, onProgress = () => {}) {
   // Until the first picture the stage has the theme's own ground (in the dark theme the opening starts in black)
   stage.style.background = look === 'day' ? '#e2e2e2' : '#000';
-  const pixelMedia = !!car || document.documentElement.hasAttribute('data-pixel-media');
-  stage.toggleAttribute('data-pixel-media', pixelMedia);
-  const frames = new WeakMap();
-  const surface = (e) => frames.get(e)?.canvas ?? e;
+  stage.toggleAttribute('data-pixel-media', !!car || document.documentElement.hasAttribute('data-pixel-media'));
   // A canvas out of sight takes no part in drawing; a video stays, ready to go on
-  const hide = (e) => { const layer = surface(e); layer.style.opacity = 0; if (layer.tagName === 'CANVAS') layer.style.display = 'none'; };
-  const show = (e, alpha) => { const layer = surface(e); layer.style.opacity = alpha; if (layer.style.display) layer.style.display = ''; };
+  const hide = (e) => { e.style.opacity = 0; if (e.tagName === 'CANVAS') e.style.display = 'none'; };
+  const show = (e, alpha) => { e.style.opacity = alpha; if (e.style.display) e.style.display = ''; };
   const layer = (e, name) => { e.className = name; hide(e); stage.append(e); return e; };
   const ground = () => layer(Object.assign(document.createElement('canvas'), { width: COLS * WIDE, height: ROWS * HIGH }), 'ground');
   let now = null, was = null, spare = ground(), other = ground(), fade = 1, fadeTime = 0.2, rate = 1, held = 0, changed = true, shownPlace = '';
@@ -49,28 +46,7 @@ export async function createPlayer(stage, look, onProgress = () => {}) {
     else if (early(name)) files.set(name.replace(/\.\w+$/, '.still'), await pictureOf(name));
   }));
   const picture = async (name) => { if (!files.has(`${name}.still`)) files.set(`${name}.still`, await pictureOf(`${name}.webp`)); return files.get(`${name}.still`); };
-  function copyFrame(v) {
-    const frame = frames.get(v);
-    if (!frame || v.readyState < 2) return;
-    const { canvas, context } = frame;
-    if (canvas.width !== v.videoWidth || canvas.height !== v.videoHeight) {
-      canvas.width = v.videoWidth;
-      canvas.height = v.videoHeight;
-    }
-    context.drawImage(v, 0, 0);
-  }
-  function video() {
-    const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' });
-    if (!pixelMedia) return layer(v, 'picture');
-    // Copy each decoded frame at its encoded size. Only the compositor scales the canvas.
-    const canvas = layer(document.createElement('canvas'), 'picture');
-    frames.set(v, { canvas, context: canvas.getContext('2d', { alpha: false }) });
-    v.hidden = true;
-    stage.append(v);
-    const next = () => { copyFrame(v); v.requestVideoFrameCallback(next); };
-    v.requestVideoFrameCallback(next);
-    return v;
-  }
+  const video = () => layer(Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }), 'picture');
   const videos = [video(), video()];
   let front = videos[0];
   /** A video nobody sees: the third is made only when a turn comes before the fade is over. */
@@ -86,8 +62,8 @@ export async function createPlayer(stage, look, onProgress = () => {}) {
     if (was && was.e !== e) hide(was.e);
     was = now; [spare, other] = [other, spare];
     now = { e, ground: spare, from: groundsFor(name), small: beside(name), mixed: -1 };
-    if (was) { surface(was.e).style.zIndex = 1; was.ground.style.zIndex = 0; show(was.e, 1); }
-    surface(e).style.zIndex = 3; now.ground.style.zIndex = 2;
+    if (was) { was.e.style.zIndex = 1; was.ground.style.zIndex = 0; show(was.e, 1); }
+    e.style.zIndex = 3; now.ground.style.zIndex = 2;
     if (was?.e === e) was = null;
     fadeTime = seconds; fade = seconds ? 0 : 1; held = 0.25; changed = true;
   }
@@ -100,7 +76,7 @@ export async function createPlayer(stage, look, onProgress = () => {}) {
     v.loop = loop; v.playbackRate = rate;
     if (Math.abs(v.currentTime - from) > 0.001) { v.currentTime = from; await once(v, 'seeked'); }
     const asked = performance.now();
-    await v.play(); copyFrame(v); const before = front; front = v; take(v, name, seconds); before.pause();
+    await v.play(); const before = front; front = v; take(v, name, seconds); before.pause();
     if (car) {
       const started = Math.round(performance.now() - asked), before = v.getVideoPlaybackQuality();
       setTimeout(() => {
@@ -192,7 +168,7 @@ export async function createPlayer(stage, look, onProgress = () => {}) {
         [now, was].forEach((l, i) => {
           if (!l) return;
           const [x, y, s] = places[i], alpha = i ? 1 : fade * fade * (3 - 2 * fade);
-          surface(l.e).style.transform = `translate(${x}px,${y}px) scale(${s})`; show(l.e, alpha);
+          l.e.style.transform = `translate(${x}px,${y}px) scale(${s})`; show(l.e, alpha);
           l.open = x > 0.5 || y > 0.5 || x + 1920 * s < 1919.5 || y + 720 * s < 719.5;
           if (l.open) show(l.ground, alpha); else hide(l.ground);
           if (l.open) l.ground.style.transform = `translate(${x}px,${y}px) scale(${s})`;
