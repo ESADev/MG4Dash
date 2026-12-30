@@ -38,7 +38,7 @@
 [data-app] #screen .flow,#screen .page:not(.now) .flow{animation:none!important}
 /* Behind the music: flat bands instead of a glow */
 #screen #aura{background:var(--ground)}
-#screen .cover{background:linear-gradient(150deg,var(--c1) 0 55%,var(--c2) 55%)}
+#screen .cover:not(.art){background:linear-gradient(150deg,var(--c1) 0 55%,var(--c2) 55%)}
 /* Android Auto's curtain: one solid colour while it opens or changes size */
 #screen .auto-wait,#screen #ghost{background:var(--ground)}
 :root:not([data-app]) #screen #auto[data-moving] .auto-wait{display:block;z-index:5}
