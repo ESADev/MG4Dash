@@ -26,7 +26,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.mg4dash.BuildConfig
-import app.mg4dash.system.HomeSwitcher
 import app.mg4dash.system.Apps
 import app.mg4dash.system.Log
 import app.mg4dash.system.Prefs
@@ -50,12 +49,19 @@ import org.mozilla.geckoview.GeckoView
  * is laid by the app on the field the page keeps for it. An engine that does not come up gives way to MG4Dash's own home.
  */
 @SuppressLint("ViewConstructor")
-class DesignHome(private val a: AppCompatActivity) {
-    val root = FrameLayout(a)
+internal class DesignHome(private val a: AppCompatActivity) : DashboardHome {
+    override val root = FrameLayout(a)
     private val main = Handler(Looper.getMainLooper())
     private val web = GeckoView(a)
     private lateinit var server: DesignServer
-    private val car = DesignCar(a, { server.tell("toast", it) }) { server.tell("state", it) }
+    private val nativeApps = if (BuildConfig.NATIVE_APPS_PILOT) NativeAppsPanel(a, ::nativeAppsTap) else null
+    private var nativeAppsState: JSONObject? = null
+    private var nativeEntries = emptyList<NativeAppsPanel.Entry>()
+    private var nativeAppIds = emptyList<String>()
+    private val car = DesignCar(a, { message ->
+        server.tell("toast", message)
+        if (nativeAppsState?.optBoolean("open") == true) Toasts.show(a, message)
+    }) { server.tell("state", it) }
     private val auto = AutoField(a, { car.projection != null }, { event, key -> server.tell(event, key) }, web::capturePixels) { server.tell("tap", "divider") }
     private var session: GeckoSession? = null
     private var alive = false
@@ -83,10 +89,14 @@ class DesignHome(private val a: AppCompatActivity) {
         root.setBackgroundColor(Color.BLACK)
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         root.addView(auto, FrameLayout.LayoutParams(-1, -1))
+        nativeApps?.let { panel ->
+            panel.visibility = View.GONE
+            root.addView(panel, FrameLayout.LayoutParams(-1, -1))
+        }
         web.coverUntilFirstPaint(Color.BLACK)
         server = DesignServer(a.applicationContext, { m -> main.post { command(m) } }, car::art)
         server.start()
-        ownPanel(a, true)
+        DashboardHost.ownPanel(a, true)
         open()
         a.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
         @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -103,6 +113,8 @@ class DesignHome(private val a: AppCompatActivity) {
 
     private fun open() {
         alive = false
+        nativeApps?.visibility = View.GONE
+        nativeAppsState = null
         val s = GeckoSession()
         s.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCrash(session: GeckoSession) = failed("the page's process crashed")
@@ -168,11 +180,46 @@ class DesignHome(private val a: AppCompatActivity) {
                 "profile" -> car.profile(m.getString("value"))
                 "seek" -> car.seek(m.getDouble("value"))
                 "open" -> car.open(m.getString("value"))
-                "apps" -> server.tell("apps", car.apps().toString())
+                "apps" -> {
+                    val entries = car.apps()
+                    server.tell("apps", entries.toString())
+                    if (nativeApps != null) {
+                        nativeAppIds = List(entries.length()) { entries.getJSONObject(it).getString("id") }
+                        nativeEntries = List(entries.length()) { index ->
+                            val entry = entries.getJSONObject(index)
+                            val component = android.content.ComponentName.unflattenFromString(nativeAppIds[index])
+                            val icon = component?.let {
+                                try { a.packageManager.getActivityIcon(it) }
+                                catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
+                            }
+                            NativeAppsPanel.Entry(entry.getString("label"), icon)
+                        }
+                        renderNativeApps()
+                    }
+                }
+                "nativeApps" -> if (nativeApps != null) {
+                    nativeAppsState = m.getJSONObject("value")
+                    renderNativeApps()
+                }
                 "launch" -> car.launch(m.getString("value"))
                 "stock" -> stock()
             }
         } catch (e: Exception) { Log.w(TAG, "command $m: $e") }
+    }
+
+    private fun renderNativeApps() {
+        val state = nativeAppsState ?: return
+        nativeApps?.render(state.optBoolean("open"), state.optBoolean("day"), state.optBoolean("connected"),
+            state.optBoolean("all"), nativeEntries)
+    }
+
+    private fun nativeAppsTap(action: String) {
+        if (action.startsWith("launch:")) {
+            val index = action.substringAfter(':').toIntOrNull() ?: return
+            nativeAppIds.getOrNull(index)?.let(car::launch)
+        } else {
+            server.tell("nativeAppsTap", action)
+        }
     }
 
     private fun place(v: JSONObject) {
@@ -184,20 +231,14 @@ class DesignHome(private val a: AppCompatActivity) {
     }
 
     /** SAIC's own home, as MG4Dash's maintenance mode gives it back. */
-    private fun stock() = app.mg4dash.ui.Windows.confirm(a, "Orijinal MG ekranı", "Orijinal MG ekranına geçilecek. Geri dönmek için ekranın üstünden üç parmağınla aşağı çek ve MG4Dash'e dön düğmesine bas.", "Geç", danger = false) {
-        if (HomeSwitcher.switchToStock(a)) {
-            app.mg4dash.system.ConnectionToggle.restore(a)
-            app.mg4dash.ui.ShortcutsPanel.GlobalStrip.update(a)
-            app.mg4dash.system.Maintenance.restartLight(a)
-        }
-    }
+    private fun stock() = showStockHome(a)
 
     /** The Home key while home is shown. */
-    fun home() = server.tell("home", "")
+    override fun home() = server.tell("home", "")
 
-    fun openProjection() = server.tell("tap", "openAuto")
+    override fun openProjection() = server.tell("tap", "openAuto")
 
-    fun destroy() {
+    override fun destroy() {
         main.removeCallbacksAndMessages(null)
         auto.hide()
         car.destroy()
@@ -214,18 +255,6 @@ class DesignHome(private val a: AppCompatActivity) {
         private const val LINK_PERMISSION = "com.allgo.app.androidauto.permission.SESSION_STATE"
         private const val MAX_FAILURES = 3
         @SuppressLint("StaticFieldLeak") private var runtime: GeckoRuntime? = null
-
-        /** Told to MG4Link: a phone that connects does not take the screen, Android Auto opens in this home's panel. */
-        fun ownPanel(c: Context, on: Boolean) {
-            try { android.provider.Settings.Global.putInt(c.contentResolver, "mg4dash.aa_panel", if (on) 1 else 0) } catch (e: SecurityException) { Log.w(TAG, "aa_panel: $e") }
-        }
- 
-        /** Chosen, and the page and its clips are in this package (a build made without them keeps MG4Dash's home). */
-        fun wanted(c: Context): Boolean = Prefs(c).designHome && packed(c)
-        private var packedAssets: Boolean? = null
-        fun packed(c: Context): Boolean = packedAssets ?: (android.os.Build.FINGERPRINT != "robolectric" &&
-            try { c.assets.list("${DesignServer.ROOT}/media/pixel").orEmpty().any { it.endsWith(".png") } } catch (_: Exception) { false })
-            .also { packedAssets = it }
 
         /** One engine for the whole process. Nothing of it asks the network: no safe browsing lists, no reports. */
         private fun runtime(c: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(c.applicationContext, GeckoRuntimeSettings.Builder()

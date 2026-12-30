@@ -65,7 +65,7 @@ object Themes {
     /** The background, the button colour and the style chosen, laid over [theme], in the dark or the [light] look. */
     fun lay(theme: android.content.res.Resources.Theme, context: Context, light: Boolean, soft: Boolean = Prefs(context).softStyle) {
         val p = Prefs(context)
-        val design = app.mg4dash.design.DesignHome.wanted(context)
+        val design = app.mg4dash.design.DashboardHost.wanted(context)
         val bg = if (design) BACKGROUNDS.indexOf(R.style.MgBg_Black) else p.themeBackground.takeIf { it in SOFT.indices } ?: 0
         val accent = if (design) ACCENTS.indexOf(R.style.MgAccent_Red) else p.themeAccent.takeIf { it in SOFT_LIT.indices } ?: DEFAULT_ACCENT
         theme.applyStyle((if (light) BACKGROUNDS_LIGHT else BACKGROUNDS)[bg], true)

@@ -266,11 +266,25 @@ appPage.innerHTML = `<header><h2>Uygulamalar</h2>${car ? '<div class="apps-tabs"
   <div class="grid pinned-apps">${APPS.map(([i, t, a], n) => `<button style="--n:${n};--m:${APPS.length - n}" data-a="${a || `none:${t}`}"><span>${ic(i)}</span><span>${t}</span></button>`).join('')}</div>
   <div class="grid installed-apps" hidden></div>`;
 let appTab = 'pinned', installed = [];
+const nativeAppsPilot = document.documentElement.hasAttribute('data-native-apps');
+let previousNativeAppsState;
+let nativeAppsUpdate = Promise.resolve();
+function updateNativeApps() {
+  if (!nativeAppsPilot) return;
+  const open = S.apps && !S.stock && !S.split && S.skin === 'Normal';
+  const state = { open, day: S.look === 'day', connected: !!S.connected, all: appTab === 'all' };
+  const signature = JSON.stringify(state);
+  if (signature === previousNativeAppsState) return;
+  previousNativeAppsState = signature;
+  screen.toggleAttribute('data-native-apps-active', open);
+  nativeAppsUpdate = nativeAppsUpdate.then(() => car.send('nativeApps', state));
+}
 function showAppTab(tab) {
   appTab = tab;
   $('.pinned-apps', appPage).hidden = tab !== 'pinned';
   $('.installed-apps', appPage).hidden = tab !== 'all';
   $$('.apps-tabs button', appPage).forEach((button) => button.setAttribute('aria-pressed', button.dataset.a === `appTab:${tab}`));
+  updateNativeApps();
   if (tab === 'all') car?.send('apps');
 }
 function showInstalled(apps) {
@@ -485,6 +499,7 @@ function paint() {
   for (const e of $$('.page')) { const now = e.dataset.page === shown; e.classList.toggle('now', now); e.inert = !now; }
   const lit = S.page === 'settings' ? 'apps' : S.apps ? 'apps' : S.page;
   RAIL.forEach(([p], k) => { $(`#rail [data-p=${p}]`).setAttribute('aria-current', p === lit); if (p === lit) thumb($('#rail .thumb'), `0 ${k * 116}px`, '.9 1.14'); });
+  updateNativeApps();
 }
 let hush;
 const toast = (t) => { $('#toast').textContent = t; $('#toast').classList.add('on'); clearTimeout(hush); hush = setTimeout(() => $('#toast').classList.remove('on'), 1800); };
@@ -1023,6 +1038,12 @@ if (car) {
       paint();
     },
     tap(name) { DO[name]?.(); paint(); },
+    appsTap: nativeAppsPilot ? (action) => {
+      const button = [...appPage.querySelectorAll('button')].find((entry) => entry.dataset.a === action);
+      if (!S.apps || S.stock || S.split || !button || button.disabled) return;
+      if (S.sound) tap();
+      button.click();
+    } : null,
     dividerDrag(phase, x) {
       if (phase === 'down' && !drag && S.split) startDivider('native', x);
       if (drag?.id !== 'native') return;

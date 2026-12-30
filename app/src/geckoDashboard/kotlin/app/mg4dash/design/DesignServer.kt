@@ -97,7 +97,8 @@ class DesignServer(private val context: Context, private val onCommand: (JSONObj
 
     /** The page as designed, marked as being in the car; the form around the preview goes with its style sheet. */
     private fun page(): ByteArray = context.assets.open("$ROOT/index.html").use { it.readBytes() }.toString(Charsets.UTF_8)
-        .replaceFirst("<html ", "<html data-app ").replace("<link rel=\"stylesheet\" href=\"shell.css\">", "").toByteArray()
+        .replaceFirst("<html ", if (app.mg4dash.BuildConfig.NATIVE_APPS_PILOT) "<html data-app data-native-apps " else "<html data-app ")
+        .replace("<link rel=\"stylesheet\" href=\"shell.css\">", "").toByteArray()
 
     private fun events(out: OutputStream) {
         val mine = LinkedBlockingQueue<String>()

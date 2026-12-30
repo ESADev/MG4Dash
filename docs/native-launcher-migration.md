@@ -1,0 +1,54 @@
+# MG4Dash'in yerel Android arayüzüne geçişi
+
+Araç birimi Android 9 ve ARM64 kullanıyor. Görsel referans, `89bea932` kaynak ağacındaki Gecko tasarımını çalıştıran mevcut Dash APK’sı. Emülatörde ilk çalıştırılan sürüm `app.mg4dash`, `382`, `1.9.3-beta12-dev`. İş dalı `feat/native-launcher-a866ac2a`, çalışma alanı dalı `job/a866ac2a`. İki deponun ana dalına geçiş için iş sahibinin karar kutusu onayı gerekiyor.
+
+## Yaklaşım
+
+`MainActivity` içindeki eski yerel ana ekran, basit mod, sayfa yönlendirmeleri ve donanım servisleri hazır. Bu ekranın düzeni, yeni Gecko tasarımından farklı. Güncel çatalı ve araç servislerini temel alıp Gecko tasarımındaki yüzeyleri yerel görünümlerle taşıyoruz. Uygulama listesi ve başlatma için `DesignCar` mevcut Android davranışını sağlıyor. Klima, şarj, medya, Android Auto ve MG4Control için de mevcut donanım bağlantıları korunacak.
+
+İlk dilim normal görünümdeki Uygulamalar paneli. `-PnativeAppsPilot`, yalnız debug derlemesinde yerel paneli açar. Soldaki gezinme şeridi, ortak ekran durumu ve diğer ekranlar bu pilotta Gecko'da çalışır. Kurulu uygulamaları açan yerel panel, `DesignCar.launch` üzerinden aynı `ComponentName`, görev bayrakları ve arama ekranı korumasını kullanır. Sabit kısayollar geçiş süresince mevcut tasarımın eylemlerini çağırır. Piksel görünümünün ve Android Auto bölünmüş panelinin Uygulamalar davranışı bu dilimde mevcut ekranda kalır.
+
+İkinci dilim `-PnativeDashboardOnly` ile yalnız emülatör debug çeşidinde seçilen yerel önizleme. Ortak `DashboardHome` sözleşmesi `MainActivity` yaşam döngüsünü ve Home intent’ini etkin arayüze bağlar. Bu varyant Gecko bağımlılıklarını, Gecko kaynak dizinini ve launcher’ın HTML/JS paketini dışarıda bırakır. Ana görünümün sahnesi, kısayol şeridi, kartları, alt denetimleri ve uygulama listesi yerel Android’de çizilir. Klima, Enerji, Araç, Radyo ve Ayarlar şimdilik var olan Android ekranlarını açar. Android Auto bölme davranışı ve yeni müzik sayfası sonraki dilimlerde. Araç APK’sı için olağan Gradle hedefi Gecko dalını kullanmaya devam eder.
+
+## Windows’ta önizlemeyi derleme
+
+Kök çalışma alanındaki `restore-local-files.ps1` ile `design/media` dosyalarını geri yükle. Dash `local.properties` dosyasında SDK 36.1’in yerini belirt. `design/` içinde `npm ci` çalıştır ve `ffmpeg` ile `node` komutlarını PATH üzerinden erişilebilir tut. Dash dizininde aşağıdaki derlemeler aynı çıktı yolunu kullanır. Her sürümün APK’sını sonraki komuttan önce başka bir adla kaydet.
+
+```powershell
+.\gradlew.bat :app:assembleEmulatorDebug
+.\gradlew.bat -PnativeAppsPilot :app:assembleEmulatorDebug
+.\gradlew.bat -PnativeDashboardOnly :app:assembleEmulatorDebug
+```
+
+APK yolu `app/build/outputs/apk/emulator/debug/app-emulator-debug.apk`. Emülatör paket kimliği `app.mg4dash.emu`. Yerel önizleme için `home-day.webp` ve `home-night.webp` ana ekran görselleri pakette bulunmalı. Geçiş pilotu ve Gecko referansı normal Gecko tasarım medyasını kullanır.
+
+## Kalan geçiş dilimleri
+
+1. API 28 Uygulamalar pilotunda iki panelin görünümü karşılaştırıldı. Yatay hareketle Tümü sekmesi, dikey liste kaydırması, Hesap Makinesi başlatma ve Home intent’iyle yeniden çizilmiş ana ekran doğrulandı. Android görünüm ağacında panel başlığı `android.widget.TextView`, Hesap Makinesi hedefi yerel bir düğme kabı. Gece/Normal durum sınandı.
+2. Yerel gezinme şeridi, park hâli ana ekranı, medya denetimleri ve Uygulamalar ikinci önizlemede bağlı. Araç kliplerinin akışı, açılış, sürüş ve şarj sahneleri, sürüklemeli fan ayarı, özel profiller ve tam medya sayfası hâlâ taşınacak. `design/app.js` ve `design/car.js` içindeki yazılan ayarlar, optimistik değer beklemeleri ve açılış davranışları referans. Gece/gündüz ve Normal/Piksel görünümü ayrı doğrulanmalı.
+3. Klima, enerji, araç ve ayar panellerini taşı. Şarj ekranında `f841ab02` ile korunan başlat/durdur ve akım sınırı erişimini doğrula. Sayfa ayarları ve temalar için Gecko'daki kayıtları güncellemeyle koru.
+4. Android Auto'ya ait yerel `AutoField` yüzey bağlama ve bağlantı kaybı davranışını koru. Gecko piksel yakalama kullanan perdeyi yerel yüzeye geçir. Sol/sağ, en dar ve en geniş panel, tekrar bağlanma ve Home tuşu senaryolarını ayrı çalıştır. Sonra Gecko oturumu, localhost sunucusu ve Gecko bağımlılıklarını çıkar.
+5. Eşleşik emülatör ölçümleri, API 28 davranışları, APK içeriği, araç APK imzası ve gerçek araç denemesi. Karar kutusunda görüntüler, test APK’sı ve açık farklar ile onay. Onaydan sonra gereken son kontroller ve iki depo ana dalına geçiş.
+
+## Ölçüm ve kanıt
+
+API 28 x86_64 emülatörü, 1920×720 ve 160 dpi. Her aday için aynı emülatör, aynı ekran, aynı tema ve sahne, aynı bekleme süresi ve örnek aralığı kullanılır. App süreci ve `:alt_süreç` süreçlerinin toplam PSS değeri karşılaştırılır. CPU tek çekirdeği tam kullanan sürecin `%100` aldığı ölçekle kaydedilir. `scripts/measure-launcher.ps1` ham çıktıları ve `summary.json` özetini üretir. Bunun için paket adına uygun `-Package` verilir. Yerel eski ana ekran, Gecko motorunun yüklenmediği kaynak ölçümü için karşılaştırma noktası olabilir. Son APK’nın kabul ölçümü, görünüm ve davranış geçişi tamamlanan yeni ana ekran üzerinde yapılacak.
+
+İlk gözlem mevcut APK’nın ana ekranında üç örnekte 388438–390338 KiB toplam PSS, ortalama 389552,67 KiB ve ortalama %16,15 CPU. Bu, uzun süre açık emülatörde alınan ön gözlem. Kullanıcının ilk 75/500 MB ve %33/%57 değerlerinin koşulları yeniden kurulmuş sayılmıyor. Yerel pilotun Gecko açık kaldığı sıradaki ölçümü, nihai kazanım olarak kullanılmayacak.
+
+İkinci ölçüm iki `emulatorDebug` APK ve `app.mg4dash.emu` paketiyle sırayla alındı. Her kurulumdan sonra süreç kapatılıp ana ekran açıldı. 40 saniye bekleme ardından beş saniyelik üç CPU penceresi ve paket süreçlerinin PSS örnekleri kaydedildi. Her iki varyantta Tümü listesinden Hesap Makinesi açıldı ve Home intent’iyle ana ekran yeniden görüntülendi.
+
+| API 28 ana ekranı | Toplam ortalama PSS | CPU, tek çekirdek ölçeği |
+| --- | ---: | ---: |
+| Gecko referansı | 534,28 MiB | %9,449 |
+| Yerel önizleme | 71,23 MiB | %4,449 |
+
+Ham PSS örnekleri Gecko’da 552916, 542871 ve 545517 KiB, yerel önizlemede 72395, 73111 ve 73327 KiB. Bu ölçümde yerel önizleme PSS değeri yaklaşık %87 düştü. CPU gözlemi de düştü. Şarj kısayolları, sahne animasyonları ve Android Auto bölünmüş yüzey henüz aynı kapsama gelmediği için bu fark tamamlanmış eşdeğer iş yüküne genellenemez. Son araç APK’sı için aynı ölçüm tekrarlanmalı.
+
+Ölçülen önizleme APK’sında `libxul.so`, `libmozglue.so`, `assets/omni.ja`, GeckoView DEX adları ve `assets/design/index.html` bulunmadı. Ölçülen Gecko referansında bunların hepsi vardı. Ölçülen APK SHA-256 değerleri sırasıyla `8178f4e75276c180205dae0fa47749c75e58e89b508b38743d64d880e22cb6d0` ve `2fe585f4b1c2fe8957db1596b75adff61d672a38d7f8340e0347d789bb32a0c4`.
+
+Yerel kanıtlar kök worktree’de `scratch/native-dash/` altına kaydedilir. Uygulama paketi ve sürümü, ekran görüntüsü, komut ve sonuç adları birlikte kaydedilmelidir. Ham `adb` ölçüm çıktıları ve imzalama malzemeleri Git’e girmez.
+
+Gecko ayarları için taşınacak değerler `skin`, `theme`, `sound`, `engineKey`, `profileKey`, `heatAt`, `outsideAt`, `fastAt`, `profiles` ve `trackFavourites`. Android Auto yerleşimi ile otomatik açılma zaten `Prefs` içinde. Bu verileri mevcut sürümden doğrudan yükseltmede korumak için gerçek Gecko profil yolu ve profil depolama yapısı doğrulanmalı. `localhost` portu aynı kökeni seçer. Sunucunun geçici porta düştüğü kurulumlar ayrı kayıt tutmuş olabilir. Birden fazla kayıt bulunduğunda hangisinin kullanıcıya ait etkin ayar olduğunu dosya zamanına bakarak varsayma.
+
+Pilot Barlow 500/600 yazı tiplerini `design/package-lock.json` içindeki Fontsource paketinin Latin ve Latin Extended alt kümelerinden SFNT biçimine dönüştürerek kullanır (`licenses/Barlow-OFL.txt`). Kısayol simgeleri tasarımın kullandığı aynı Lucide şekilleridir (`licenses/lucide-ISC.txt`).

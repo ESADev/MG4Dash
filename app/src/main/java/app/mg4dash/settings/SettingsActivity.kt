@@ -662,7 +662,7 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         explain(valet, R.string.st_home_replace, getString(R.string.st_home_desc) + "\n\n" + getString(R.string.st_rescue_note))
-        if (app.mg4dash.design.DesignHome.packed(this)) {
+        if (app.mg4dash.design.DashboardHost.packed(this)) {
             toggle(valet, R.string.st_design_home, R.string.st_design_home_desc, { prefs.designHome }) { prefs.designHome = it }
             toggle(valet, R.string.st_design_auto_open, R.string.st_design_auto_open_desc, { prefs.designAutoOpen }) { prefs.designAutoOpen = it }
         }

@@ -72,6 +72,7 @@ function create() {
       events.addEventListener('home', () => ui.home());
       events.addEventListener('welcome', () => ui.welcome());
       events.addEventListener('tap', (e) => ui.tap(e.data));
+      if (ui.appsTap) events.addEventListener('nativeAppsTap', (e) => ui.appsTap(e.data));
       events.addEventListener('dividerDrag', (e) => {
         const [phase, x] = e.data.split(' ');
         ui.dividerDrag(phase, Number(x));

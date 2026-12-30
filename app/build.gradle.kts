@@ -5,6 +5,8 @@ plugins {
     id("com.android.application")
 }
 
+val nativeDashboardOnly = providers.gradleProperty("nativeDashboardOnly").isPresent
+
 android {
     namespace = "app.mg4dash"
     // GeckoView brings androidx.core 1.17, which asks for 36
@@ -26,6 +28,7 @@ android {
         // at each start; freezestart: home's main thread blocked before its first frame (freezeboot: only within 5 min of boot); freeze: blocked a minute after
         // it (#193). Empty otherwise.
         buildConfigField("String", "CRASH_TEST", "\"${project.findProperty("crashTest") ?: ""}\"")
+        buildConfigField("boolean", "NATIVE_APPS_PILOT", "false")
     }
 
     flavorDimensions += "target"
@@ -48,6 +51,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "NATIVE_APPS_PILOT", project.hasProperty("nativeAppsPilot").toString())
+        }
         release {
             // R8 (24/11): shrinks the libraries and optimises, keeps every name (app/proguard-rules.pro)
             isMinifyEnabled = true
@@ -71,6 +77,7 @@ android {
 
     // The design's page and its rendered clips, packed as they are (packDesign below)
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/design").get().asFile)
+    sourceSets.getByName("main").kotlin.srcDir(if (nativeDashboardOnly) "src/nativeDashboard/kotlin" else "src/geckoDashboard/kotlin")
 
     packaging { jniLibs { useLegacyPackaging = true } }
 
@@ -112,6 +119,12 @@ android {
     }
 }
 
+androidComponents.beforeVariants { variant ->
+    if (nativeDashboardOnly && (variant.buildType != "debug" || ("target" to "emulator") !in variant.productFlavors)) {
+        variant.enable = false
+    }
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.8.0")
@@ -121,8 +134,10 @@ dependencies {
     implementation("com.google.zxing:core:3.5.4")
     // The browser engine that draws design/ as the home screen (design/DesignHome.kt). 144 is the last one checked that
     // builds with compileSdk 34; one architecture each: the head unit's, and the emulator's
-    "carImplementation"("org.mozilla.geckoview:geckoview-arm64-v8a:144.0.20251027123126")
-    "emulatorImplementation"("org.mozilla.geckoview:geckoview-x86_64:144.0.20251027123126")
+    if (!nativeDashboardOnly) {
+        "carImplementation"("org.mozilla.geckoview:geckoview-arm64-v8a:144.0.20251027123126")
+        "emulatorImplementation"("org.mozilla.geckoview:geckoview-x86_64:144.0.20251027123126")
+    }
     // TLS 1.3 for the speed camera alerter's OpenStreetMap downloads: overpass-api.de no longer accepts TLS 1.2,
     // the newest Android 9 has (radar/Overpass.kt)
     implementation("org.conscrypt:conscrypt-android:2.10.0")
@@ -168,7 +183,9 @@ val packDesign by tasks.registering(Sync::class) {
     dependsOn(encodeDesignMedia, encodePixelMedia)
     into(layout.buildDirectory.dir("generated/design/design"))
     from(design) {
-        include("index.html", "app.js", "car.js", "player.js", "player-video.js", "player-pixel.js", "skin.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css", "pixel.css", "pixel.ttf", "pixel/spec.js", "pixel/icons.js")
+        if (!nativeDashboardOnly) {
+            include("index.html", "app.js", "car.js", "player.js", "player-video.js", "player-pixel.js", "skin.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css", "pixel.css", "pixel.ttf", "pixel/spec.js", "pixel/icons.js")
+        }
         include("media/anchors.json")
     }
     from(carDesignMedia) {
@@ -178,9 +195,11 @@ val packDesign by tasks.registering(Sync::class) {
         into("media/pixel")
         exclude("**/*.ppm")
     }
-    val fonts = Regex("url\\((node_modules/[^)]+)\\)").findAll(design.resolve("fonts.css").readText()).map { it.groupValues[1] }.toList()
-    val words = Regex("'([a-z0-9-]+)'").findAll(design.resolve("app.js").readText()).map { it.groupValues[1] }.toSet()
-    from(design) { include(fonts); include(words.map { "node_modules/lucide-static/icons/$it.svg" }) }
+    if (!nativeDashboardOnly) {
+        val fonts = Regex("url\\((node_modules/[^)]+)\\)").findAll(design.resolve("fonts.css").readText()).map { it.groupValues[1] }.toList()
+        val words = Regex("'([a-z0-9-]+)'").findAll(design.resolve("app.js").readText()).map { it.groupValues[1] }.toSet()
+        from(design) { include(fonts); include(words.map { "node_modules/lucide-static/icons/$it.svg" }) }
+    }
 }
 tasks.configureEach { if (name.startsWith("merge") && name.endsWith("Assets") || name.contains("Lint") || name.startsWith("lint")) dependsOn(packDesign) }
 

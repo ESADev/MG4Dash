@@ -455,6 +455,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 [data-app] #apps{clip-path:none;transition:opacity .16s,visibility 0s .16s}
 [data-app] #screen[data-apps] #apps{clip-path:none;transition:opacity .16s}
 [data-app] #screen[data-apps] #apps .grid button{transition:none}
+[data-app] #screen[data-native-apps-active] #apps{visibility:hidden;pointer-events:none;transition:none}
 
 .home-bar-label{margin:26px 0 14px;justify-content:flex-end}
 .battery-bar-label,.outside-prefix{display:inline-flex;align-items:baseline;gap:8px;white-space:nowrap}

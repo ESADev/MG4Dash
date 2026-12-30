@@ -52,7 +52,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
     internal lateinit var mapCard: MapCard
     private var simpleMode = false
     /** The launcher's own design, when it is the home shown (with [simpleMode], and no SimpleHome). */
-    private var design: app.mg4dash.design.DesignHome? = null
+    private var design: app.mg4dash.design.DashboardHome? = null
     internal var mapLayout = false
     private var themeSig = 0
     private var simple: SimpleHome? = null
@@ -90,12 +90,12 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         builtGeneration = app.mg4dash.system.Profiles.generation(this)
         // Heated seats read after the screen was built (app restart): rebuild
         // to show their buttons, instead of waiting for a return to the home screen (#19).
-        app.mg4dash.design.DesignHome.ownPanel(this, app.mg4dash.design.DesignHome.wanted(this))
-        if (app.mg4dash.design.DesignHome.wanted(this)) {
+        app.mg4dash.design.DashboardHost.ownPanel(this, app.mg4dash.design.DashboardHost.wanted(this))
+        if (app.mg4dash.design.DashboardHost.wanted(this)) {
             // The design follows the theme and the car by itself: none of the rebuilds below
             simpleMode = true
             aliveMainRef = java.lang.ref.WeakReference(this)
-            val d = app.mg4dash.design.DesignHome(this)
+            val d = app.mg4dash.design.DashboardRenderer.create(this)
             design = d
             setContentView(d.root)
             d.root.post {
@@ -1072,13 +1072,13 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         // #196: SAIC home just replaced, MG4Dash still to confirm as the home
         app.mg4dash.system.HomeConfirm.show(this)
         design?.let {
-            if (!app.mg4dash.design.DesignHome.wanted(this)) { recreate(); return }
+            if (!app.mg4dash.design.DashboardHost.wanted(this)) { recreate(); return }
             app.mg4dash.ui.DataAlert.attach(this)
             activeInlinePage = Dock.Page.HOME
             Fullscreen.apply(this)
             return
         }
-        if (app.mg4dash.design.DesignHome.wanted(this)) { recreate(); return }
+        if (app.mg4dash.design.DashboardHost.wanted(this)) { recreate(); return }
         // Home layout changed in the settings: rebuild the screen
         if ((prefs.homeStyle == 1) != simpleMode || (!simpleMode && HomeSlots.layoutOf(prefs) != slotLayout) || Dock.vertical(this) != builtVertical || (builtVertical && Dock.rightSide(this) != builtRight) || prefs.shortcutsMenu != builtShortcuts || prefs.hideTitles != builtHideTitles ||
             CarBridge.heatingKey(this) != builtHeating || (!simpleMode && cardPower != builtCardPower) || (!simpleMode && prefs.cardsOff != builtCardsOff) ||
