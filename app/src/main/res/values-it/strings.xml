@@ -319,6 +319,8 @@
     <string name="st_home">SCHERMATA HOME</string>
     <string name="st_info_about">Altre informazioni su «%1$s»</string>
     <string name="st_home_desc">«Sostituisci home SAIC» rende MG4Dash la schermata iniziale. Niente viene disinstallato o eliminato: la home originale è solo disattivata come schermata iniziale e il resto dell\'auto funziona come prima (telecamera, radio, sorgenti audio, barra di sistema). La Modalità manutenzione la riattiva con un tocco, ad esempio prima di un tagliando.</string>
+    <string name="st_design_home">Nuova schermata iniziale</string>
+    <string name="st_design_home_desc">Disattivata: torna la schermata iniziale di MG4Dash.</string>
     <string name="st_replace">Sostituisci home SAIC</string>
     <string name="st_valet">Modalità manutenzione</string>
     <string name="st_rescue_note">Rete di sicurezza: se MG4Dash non si avvia più o si blocca più volte di seguito, MG4Dash Rescue lo ripara all\'avvio successivo o ripristina la schermata iniziale SAIC originale.</string>

@@ -13,8 +13,12 @@ import app.mg4dash.weather.WeatherRepo
 /** Open for the tests only, whose app ends the screens they leave open (TestLauncherApp). */
 open class LauncherApp : Application() {
 
+    /** One of the browser engine's processes ("app.mg4dash:tab3", ":gpu"…), see design/DesignHome. */
+    private val enginePart: Boolean by lazy { getProcessName().orEmpty().contains(':') }
+
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(base)
+        if (enginePart) return
         tellRescueWhenCodeDoesNotLoad(base)
     }
 
@@ -43,6 +47,8 @@ open class LauncherApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The browser engine's own processes start this class too: nothing of MG4Dash runs there
+        if (enginePart) return
         soundRequestedFromHome = false
         // The log kept on disk and the crash record, before anything else (03/12)
         Log.init(this, BuildConfig.VERSION_NAME)

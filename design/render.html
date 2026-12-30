@@ -1,0 +1,56 @@
+<!doctype html><meta charset="utf-8"><title>Klip render</title><link rel="icon" href="data:,"><link rel="stylesheet" href="fonts.css">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+<p id="p">Hazırlanıyor</p>
+<script type="module">
+// ?look=night|day &quality=draft|final &only=home,drive (names to render again; all without it)
+import { createStage, POSES, ANCHORS } from './stage.js';
+import { clips, FPS, PARKED } from './clips.js';
+const q = new URLSearchParams(location.search), look = q.get('look') || 'night', final = q.get('quality') === 'final', only = q.get('only')?.split(',');
+const post = async (what, data, more = {}) => { const r = await fetch(`/render/${what}?${new URLSearchParams(more)}`, { method: 'POST', body: data }); if (!r.ok) throw new Error(`${what} ${await r.text()}`); };
+const make = (size, soft) => createStage(document.createElement('canvas'), { size, soft });
+try {
+  await document.fonts.load("700 100px 'Chakra Petch'");
+  // Pictures at rest are always sharp; only the clips have a draft quality
+  const full = await make(1, 2), stage = final ? full : await make(0.25, 1), night = look === 'night' ? 1 : 0, anchors = {};
+  const views = Object.fromEntries(Object.entries(POSES).map(([n, p]) => [n, full.resolve(p)]));
+  for (const p of only ? [] : PARKED) {
+    full.draw(views[p], { night, lamp: night });
+    anchors[p] = Object.fromEntries(Object.entries(ANCHORS).map(([k, v]) => [k, full.project(v)]));
+    await post('still', full.pixels(), { name: `${p}-${look}`, size: full.size });
+  }
+  if (!only) await post('anchors', JSON.stringify(anchors), { name: 'anchors' });
+  // A driving loop is slowed down by the player, so its draft has more frames than the others
+  const rate = (c) => (final ? FPS : c.smooth ? 30 : 15);
+  // The opening by night, drawn once more in the light of day: the car's shape for the pixel encoder (welcome-mask)
+  const mask = only?.includes('welcome-mask') && look === 'night' ? clips(views, look).filter((c) => c.name === 'welcome-night').map((c) => ({ ...c, name: 'welcome-mask', at: (t) => { const [cam, more] = c.at(t); return [cam, { ...more, night: 0, lamp: 0, run: 0, light: 1 }]; } })) : [];
+  const list = [...mask, ...clips(views, look)].filter((c) => !only || only.includes(c.name.replace(`-${look}`, ''))), total = list.reduce((n, c) => n + Math.round(c.seconds * rate(c)), 0);
+  let done = 0;
+  // A real shutter stays open for a while: what moves during it is the mean of what it saw
+  const SEEN = 10, sum = new Uint16Array(stage.pixels().length), mean = new Uint8Array(sum.length);
+  const shot = (c, t, open) => {
+    if (!open) { stage.draw(...c.at(t)); return stage.pixels(); }
+    sum.fill(0);
+    for (let j = 0; j < SEEN; j++) {
+      const s = t + ((j + 0.5) / SEEN - 0.5) * open;
+      stage.draw(...c.at(c.loop ? s : Math.min(c.seconds, Math.max(0, s)))); const seen = stage.pixels();
+      for (let n = 0; n < sum.length; n++) sum[n] += seen[n];
+    }
+    for (let n = 0; n < sum.length; n++) mean[n] = sum[n] / SEEN + 0.5;
+    return mean;
+  };
+  for (const c of list) {
+    const fps = rate(c), n = Math.round(c.seconds * fps), last = c.loop ? n : n - 1;
+    await post('start', '', { name: c.name, size: stage.size, fps, quality: final ? 'final' : 'draft' });
+    // Ten frames to a parcel, sent while the next ones are drawn (fetch copies the parcel at once)
+    const size = stage.pixels().length; let parcel = new Uint8Array(size * 10), k = 0, sent = null;
+    for (let i = 0; i < n; i++) {
+      parcel.set(shot(c, c.seconds * i / last, c.shutter / fps), size * k++);
+      if (k === 10 || i === n - 1) { await sent; sent = post('frame', parcel.subarray(0, size * k), { name: c.name }); k = 0; }
+      if (++done % 20 === 0) p.textContent = window.progress = `${c.name} ${Math.round(done / total * 100)}%`;
+    }
+    await sent;
+    await post('end', '', { name: c.name });
+  }
+  p.textContent = 'Bitti'; window.finished = true;
+} catch (e) { window.failed = p.textContent = String(e.stack || e); }
+</script>

@@ -570,6 +570,8 @@ class Prefs(context: Context) {
     var mapHeadingUp by bool("map_heading_up", false)
 
     /** MG4Dash and Radio Dash checked in the background, every week (every day with betas). */
+    /** The launcher's own design as home (design/DesignHome); off: MG4Dash's home, in [homeStyle]. */
+    var designHome by bool("design_home", true)
     var updateAuto by bool("update_auto", true)
 
     /** Update: also offer beta versions (GitHub pre-releases). */

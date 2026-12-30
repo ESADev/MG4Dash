@@ -65,8 +65,9 @@ object Themes {
     /** The background, the button colour and the style chosen, laid over [theme], in the dark or the [light] look. */
     fun lay(theme: android.content.res.Resources.Theme, context: Context, light: Boolean, soft: Boolean = Prefs(context).softStyle) {
         val p = Prefs(context)
-        val bg = p.themeBackground.takeIf { it in SOFT.indices } ?: 0
-        val accent = p.themeAccent.takeIf { it in SOFT_LIT.indices } ?: DEFAULT_ACCENT
+        val design = app.mg4dash.design.DesignHome.wanted(context)
+        val bg = if (design) BACKGROUNDS.indexOf(R.style.MgBg_Black) else p.themeBackground.takeIf { it in SOFT.indices } ?: 0
+        val accent = if (design) ACCENTS.indexOf(R.style.MgAccent_Red) else p.themeAccent.takeIf { it in SOFT_LIT.indices } ?: DEFAULT_ACCENT
         theme.applyStyle((if (light) BACKGROUNDS_LIGHT else BACKGROUNDS)[bg], true)
         theme.applyStyle((if (light) ACCENTS_LIGHT else ACCENTS)[accent], true)
         if (!soft) return
@@ -238,7 +239,7 @@ object Themes {
     /** Signature of the current theme: used to know if a screen must redraw. */
     fun signature(context: Context): Int = Prefs(context).let {
         // Every part distinct (24 colours each since 24/11: no sum that two choices could share)
-        listOf(it.themeBackground, it.themeAccent, it.softStyle, isLight(context), it.verticalDock, it.panelFade, it.panelNone, it.wideBar, it.homeStyle == 1, it.homeStyle == Prefs.STYLE_BIG,
+        listOf(it.themeBackground, it.themeAccent, it.designHome, it.softStyle, isLight(context), it.verticalDock, it.panelFade, it.panelNone, it.wideBar, it.homeStyle == 1, it.homeStyle == Prefs.STYLE_BIG,
             // The home pictures and the cards' opacity over them (images-fond)
             it.raw.getString("bg_home_dark", ""), it.raw.getString("bg_home_light", ""), it.raw.getInt("bg_opacity", 50),
             // A profile switch rebuilds the open screens even when both profiles have the same theme

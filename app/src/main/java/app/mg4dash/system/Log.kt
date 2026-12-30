@@ -77,14 +77,14 @@ object Log {
 
     /** Most recent lines first. */
     @Synchronized
-    fun snapshot(): List<String> = buffer.reversed().map { it.text }
+    fun snapshot(): List<String> = buffer.map { it.text }.asReversed()
 
     /** Most recent lines first, with the radio's lines among ours ([radioLines]). */
     fun snapshot(radio: List<Pair<Long, String>>): List<String> {
         val ours = synchronized(this) { buffer.map { it.at to it.text } }
         val since = ours.firstOrNull()?.first ?: 0L
         // Stable sort: lines of the same millisecond keep their order
-        return (ours + radio.filter { it.first >= since }).sortedBy { it.first }.reversed().map { it.second }
+        return (ours + radio.filter { it.first >= since }).sortedBy { it.first }.asReversed().map { it.second }
     }
 
     // ── Kept on disk ──

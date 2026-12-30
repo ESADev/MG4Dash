@@ -66,7 +66,7 @@ object ProcessDialog {
                 BY_NAME -> procs.sortedBy { it.label.lowercase(Locale.getDefault()) }
                 BY_CPU -> procs.sortedBy { it.cpu ?: -1f }
                 else -> procs.sortedBy { it.ramMb ?: -1 }
-            }.let { if (descending) it.reversed() else it }
+            }.let { if (descending) it.asReversed() else it }
             for (p in sorted) {
                 val l = lines.getOrPut(p.pid) { make(p) }
                 // "≈": the system's recent average (app MG4Dash cannot read live), in grey

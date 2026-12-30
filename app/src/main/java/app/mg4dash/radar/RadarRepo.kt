@@ -914,7 +914,7 @@ object RadarRepo {
                     if (size > 1 && attempt >= 2) { split = true; break }
                     if (attempt >= PREP_TRIES) break
                 }
-                if (split) { subBlocks(sw, size).reversed().forEach { queue.addFirst(it) }; continue }
+                if (split) { subBlocks(sw, size).asReversed().forEach { queue.addFirst(it) }; continue }
                 if (ok) done += keys.size else { failed += missing.size; done += keys.size }
                 show(PrepPhase.RUNNING)
                 // A short pause between queries, as Overpass asks

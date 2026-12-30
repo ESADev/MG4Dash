@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="tr" data-look="night">
+<head>
+<link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MG4 Launcher · tasarım önizlemesi</title>
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="shell.css">
+
+</head>
+<body>
+<div id="fit"><div id="screen" class="welcome" data-page="home">
+  <div id="stage"><div id="live"></div><canvas id="fx" width="1920" height="720"></canvas></div>
+  <div id="shade"><i></i><i></i><i></i><i></i></div>
+  <div id="ui"></div>
+  <div id="music"></div>
+  <div id="ghost" aria-hidden="true"></div>
+  <div id="auto" aria-label="Android Auto (temsili)"></div>
+  <button id="grip" role="separator" aria-orientation="vertical" aria-label="Android Auto genişliği"><i></i></button>
+  <button id="swap" data-a="divider" inert></button>
+  <div id="apps"></div>
+  <section id="stock" inert></section>
+  <div id="toast" role="status"></div>
+</div></div>
+<form id="shell">
+  <fieldset><legend>Farlar</legend><label><input type="radio" name="look" value="day">Kapalı (açık tema)</label><label><input type="radio" name="look" value="night" checked>Açık (koyu tema)</label></fieldset>
+  <fieldset><legend>Telefon</legend><label><input type="radio" name="phone" value="on" checked>Bağlı</label><label><input type="radio" name="phone" value="off">Bağlı değil</label></fieldset>
+  <fieldset><legend>Araç</legend><label><input type="radio" name="car" value="park" checked>Park</label><label><input type="radio" name="car" value="drive">Sürüş</label><label><input type="radio" name="car" value="charge">Şarj</label></fieldset>
+  <fieldset class="speed"><legend>Hız</legend><input id="speed" type="range" min="0" max="180" step="1" value="0" aria-label="Araç hızı"><output id="speedv">0</output> km/sa</fieldset>
+  <fieldset><legend>Oynatma</legend><label><input type="radio" name="rate" value="1" checked>Normal</label><label><input type="radio" name="rate" value="0.25">Ağır çekim</label></fieldset>
+  <fieldset><legend>Görünüm</legend><label><input type="radio" name="zoom" value="fit">Sığdır</label><label><input type="radio" name="zoom" value="one">Piksel birebir</label><label><input type="radio" name="zoom" value="real" checked>Gerçek boyut</label></fieldset>
+  <button type="button" id="welcome">Araç açılışını oynat</button>
+</form>
+<div id="ruler" hidden><div id="line"><span></span></div><p id="size"></p>
+  <label>Cetvelde 100 mm değilse düzelt <input id="trim" type="range" min="0.94" max="1.06" step="0.001"></label></div>
+<script type="module" src="app.js"></script>
+</body></html>

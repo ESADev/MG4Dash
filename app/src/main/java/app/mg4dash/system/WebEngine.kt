@@ -84,7 +84,7 @@ object WebEngine {
             cacheGen
         } else 0
         val res = info(context)?.let { i ->
-            code(i) >= VERSION_CODE && (i.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+            code(i) >= VERSION_CODE && (i.applicationInfo!!.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
         } == true
         if (!app.mg4dash.BuildConfig.MOCK) synchronized(cacheLock) {
             if (gen == cacheGen) {

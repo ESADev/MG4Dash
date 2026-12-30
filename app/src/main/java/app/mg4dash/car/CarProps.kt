@@ -250,6 +250,7 @@ object CarProps {
     internal const val DROP_AFTER = 3
     @Volatile private var listed: Set<Int>? = null
     @Volatile private var listTried = false
+    private var batteryVoltageAreas: IntArray? = null
     /** Tests: the car's list as given, in place of the car's. */
     @Volatile internal var testDeclared: Set<Int>? = null
 
@@ -269,7 +270,15 @@ object CarProps {
                 listed = try {
                     @Suppress("UNCHECKED_CAST")
                     (m.javaClass.getMethod("getPropertyList").invoke(m) as List<Any>)
-                        .map { it.javaClass.getMethod("getPropertyId").invoke(it) as Int }.toSet()
+                        .map { config ->
+                            val id = config.javaClass.getMethod("getPropertyId").invoke(config) as Int
+                            if (id == BAT_VOL) {
+                                batteryVoltageAreas = runCatching {
+                                    config.javaClass.getMethod("getAreaIds").invoke(config) as? IntArray
+                                }.getOrNull()
+                            }
+                            id
+                        }.toSet()
                         .also { Log.i("Props", "the car lists ${it.size} properties") }
                 } catch (e: Throwable) { Log.w("Props", "property list unreadable: ${(e.cause ?: e).message}"); null }
             }
@@ -349,10 +358,15 @@ object CarProps {
     /** Float read on a specific area (e.g. 0x1000000, global area of battery measurements). */
     /** 12 V battery voltage (#90), or null if this firmware does not give a plausible value. */
     fun battery12V(): Float? {
-        // No known MG4 firmware gives a real 12 V reading (all report 18.999): hidden in mock / screenshots too
         if (BuildConfig.MOCK) return null
-        val v = readFloatArea(BAT_VOL, 0x1000000) ?: readFloatArea(BAT_VOL, 0)
-        return v?.takeIf { it in 8f..17f }
+        listed(BAT_VOL)
+        val areas = batteryVoltageAreas ?: intArrayOf()
+        for (area in (areas.asList() + listOf(0x1000000, 0)).distinct()) {
+            val raw = readFloatArea(BAT_VOL, area) ?: continue
+            if (raw in 8f..17f) return raw
+            if (raw in 8000f..17000f) return raw / 1000f
+        }
+        return null
     }
 
     fun readFloatArea(id: Int, area: Int): Float? {

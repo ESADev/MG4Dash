@@ -1,0 +1,80 @@
+/* The pixel look, laid over style.css. One art pixel of the interface is 4 px; the pictures' one is 15 px.
+   Colours: the 16 of pixel/spec.js. No blur, no soft shadow, no gradient fade; what moves, moves in steps. */
+@font-face{font-family:'MG4 Pixel';src:url(pixel.ttf) format('truetype');font-weight:100 900}
+#screen{--ink:#ffffff;--soft:#9ca5bb;--line:#30364b;--fill:#1d2030;--fill2:#30364b;--on:#ffffff;--on-ink:#0d0e14;--heat:#f09a45;--cool:#8ad0f5;--good:#55c07a;--bad:#d9534a;--ground:#0d0e14;--shade:#0d0e14;--wash:#6e2f3a;--wash-ink:#f7d56b;--land:#1d2030;--road:#4a5270;--sea:#3a7fc4;--park:#2c6656;--edge:#4a5270;--drop:#0d0e14;
+  font-family:'MG4 Pixel',monospace;-webkit-font-smoothing:none;image-rendering:pixelated;letter-spacing:0}
+[data-look=day] #screen{--ink:#0d0e14;--soft:#4a5270;--line:#9ca5bb;--fill:#ffffff;--fill2:#cfd5e1;--on:#0d0e14;--on-ink:#ffffff;--heat:#6e2f3a;--cool:#3a7fc4;--good:#2c6656;--bad:#d9534a;--ground:#cfd5e1;--shade:#cfd5e1;--wash:#f09a45;--wash-ink:#0d0e14;--land:#cfd5e1;--road:#ffffff;--sea:#8ad0f5;--park:#55c07a;--edge:#0d0e14;--drop:#6e7896}
+#screen,#screen *,#screen *:before,#screen *:after{border-radius:0!important;box-shadow:none;text-shadow:none;backdrop-filter:none!important;transition-timing-function:steps(3,end)!important;animation-timing-function:steps(4,end)!important}
+#screen *{font-family:inherit;letter-spacing:0!important;font-style:normal!important}
+/* Blocks with a lit edge and a hard shadow */
+#screen :is(.key,.round,.seg,.slide,.player,.auto .card,.sheet,#toast,.climate-box:before,.mini){border:4px solid var(--edge);box-shadow:8px 8px 0 var(--drop)}
+#screen :is(.seg .key,.sheet .seg,.heat .round,.player :is(.seg,.round),.charge-tools .key,.sheet .round,.climate-box :is(.key,.round,.slide)){box-shadow:none}
+#screen :is(.seg>i:before,#rail .thumb){inset:auto}
+#screen .seg>i:before{inset:0}
+#screen button:enabled:active{filter:none;translate:4px 4px}
+#screen button>:is(.i,.s,.chip){transition:none}
+#screen button:enabled:active>:is(.i,.s,.chip){scale:1}
+#screen .key:before{clip-path:none;transition:none}
+#screen :is(.dots i){width:8px;height:8px}#screen .dots i.on{width:16px}
+/* Icons: 12 x 12, so their sizes are whole steps of it */
+.i,.s{image-rendering:pixelated}
+#screen .s{width:48px;height:48px}
+.waves,.battery-heat-coil{opacity:.35}.waves{opacity:0}[aria-pressed=true] .waves{opacity:1;animation:pixel-heat 1s steps(2,jump-none) infinite}
+[aria-pressed=true] .battery-heat-coil{opacity:1}
+@keyframes pixel-heat{to{transform:translateY(-2px)}}
+.pp .b{display:none}[data-play] .pp .a{display:none}[data-play] .pp .b{display:inline}
+.lock .shackle{transition:none;transform:none}[aria-pressed=false]>.lock .shackle{transform:translate(0,-2px)}
+#screen .star{width:48px;height:48px;stroke:none;fill:var(--soft)}
+#screen [aria-pressed=true] .star{fill:#f7d56b}
+/* Pictures: the small canvas, enlarged without smoothing */
+#live>canvas.pixels{width:1920px;height:720px;image-rendering:pixelated}
+#fx{display:none}
+/* No shade behind the controls: they are solid blocks themselves, and the compositor has one layer less */
+#shade{display:none}
+/* Air through the fan bar: slanted stripes over its whole length, marching */
+#screen .flow{background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--cool) 40%,transparent) 0 24px,transparent 24px 48px) 0 0/67.88px 100%;animation:pixel-march 1s steps(8,end) infinite!important}
+#screen .flow u{display:none}
+@keyframes pixel-march{to{background-position:67.88px 0}}
+[data-app] #screen .flow,#screen .page:not(.now) .flow{animation:none!important}
+/* Behind the music: flat bands instead of a glow */
+#screen #aura{background:var(--ground)}
+#screen .cover:not(.art){background:linear-gradient(150deg,var(--c1) 0 55%,var(--c2) 55%)}
+/* Android Auto's curtain: one solid colour while it opens or changes size */
+#screen .auto-wait,#screen #ghost{background:var(--ground)}
+:root:not([data-app]) #screen #auto[data-moving] .auto-wait{display:block;z-index:5}
+/* Covers and washes: hard bands */
+[data-look] #screen .player,[data-look] #screen .mini{background:var(--fill)}
+#screen .bar{height:16px;border:4px solid var(--edge)}
+/* Type sizes on the pixel font's own steps */
+h2{font-size:32px}
+.big{font-size:96px}
+.big small{font-size:32px}
+[data-a=profile]>span:not(.i){font-size:24px}
+#screen .charge-tools .key{font-size:24px}
+.charge-actions b{font-size:32px}
+.charge-editor .slide>span{font-size:24px}
+.title b{font-size:32px}
+.auto b{font-size:32px}
+.auto small{font-size:24px}
+.pressure{font-size:40px}
+.aux b{font-size:32px}
+.energy-head b{font-size:40px}
+.energy-head .kw{font-size:32px}
+.history b{font-size:32px}
+.m-info .title b{font-size:56px}
+.m-info .title span{font-size:32px}
+.m-list .title b{font-size:24px}
+.frequency output{font-size:32px}
+@container music (max-width:1200px){.m-info .title b{font-size:32px}}
+@container music (width < 480px){.m-top .soft{font-size:24px}}
+@container music (width < 480px){.m-info .title b{font-size:32px}}
+.sheet-head b{font-size:32px}
+#side .side-clock{font-size:56px}
+#side .plug-info{font-size:24px}
+.plug-info b{font-size:32px}
+#side .line .swap{font-size:40px}
+.mini .title b{font-size:32px}
+.mini .temp{font-size:40px}
+@container (width < 480px){#side .line>.soft{font-size:24px}}
+.stock-preview h2{font-size:40px}
+.slide-heatAt,.slide-outsideAt{font-size:24px}

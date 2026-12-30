@@ -44,7 +44,7 @@ class BootSplashActivity : Activity() {
         val v = if (picture != null) android.widget.ImageView(this).apply {
             setImageBitmap(picture); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; setBackgroundColor(android.graphics.Color.BLACK)
         } else SplashView(this).apply {
-            version = try { packageManager.getPackageInfo(packageName, 0).versionName.substringBefore('-') } catch (_: Throwable) { "" }
+            version = try { packageManager.getPackageInfo(packageName, 0).versionName!!.substringBefore('-') } catch (_: Throwable) { "" }
         }
         setContentView(v)
         @Suppress("DEPRECATION")

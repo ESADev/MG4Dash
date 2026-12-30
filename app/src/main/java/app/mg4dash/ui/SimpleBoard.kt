@@ -158,7 +158,7 @@ internal class SimpleBoard(private val host: PageHost) {
         center.addView(middle, kit.lp(-1, 0, 1f))
         center.addView(header.view, kit.lp(-1, kit.dp(SimpleHome.BAR), t = SimpleHome.GAP))
         val panes = listOf(driver.view, center, other.view)
-        (if (right) panes.reversed() else panes).forEachIndexed { i, v ->
+        (if (right) panes.asReversed() else panes).forEachIndexed { i, v ->
             body.addView(v, kit.lp(0, -1, 1f, l = if (i == 0) 0 else SimpleHome.GAP))
         }
         host.pageLifecycle.lifecycle.addObserver(LifecycleEventObserver { _, event ->

@@ -7,7 +7,8 @@ plugins {
 
 android {
     namespace = "app.mg4dash"
-    compileSdk = 34
+    // GeckoView brings androidx.core 1.17, which asks for 36
+    compileSdk { version = release(36) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "app.mg4dash"
@@ -58,6 +59,8 @@ android {
     // Only the app's own languages kept from the libraries' resources (09/12, size pass): the others would show a
     // library's few strings in a language the rest of MG4Dash does not speak
     androidResources {
+        // Served from the package in parts (design/DesignServer.kt)
+        noCompress += listOf("mp4", "webp")
         localeFilters += listOf("en", "cs", "de", "es", "fr", "it", "nl", "tr", "el")
     }
 
@@ -65,6 +68,11 @@ android {
         buildConfig = true
         viewBinding = true
     }
+
+    // The design's page and its rendered clips, packed as they are (packDesign below)
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/design").get().asFile)
+
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -111,6 +119,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("com.google.zxing:core:3.5.4")
+    // The browser engine that draws design/ as the home screen (design/DesignHome.kt). 144 is the last one checked that
+    // builds with compileSdk 34; one architecture each: the head unit's, and the emulator's
+    "carImplementation"("org.mozilla.geckoview:geckoview-arm64-v8a:144.0.20251027123126")
+    "emulatorImplementation"("org.mozilla.geckoview:geckoview-x86_64:144.0.20251027123126")
     // TLS 1.3 for the speed camera alerter's OpenStreetMap downloads: overpass-api.de no longer accepts TLS 1.2,
     // the newest Android 9 has (radar/Overpass.kt)
     implementation("org.conscrypt:conscrypt-android:2.10.0")
@@ -128,6 +140,49 @@ configurations.all { exclude(group = "androidx.profileinstaller", module = "prof
 tasks.configureEach {
     if (name.contains("ArtProfile", ignoreCase = true)) enabled = false
 }
+
+/**
+ * design/ is the source of the home screen: the same files the browser preview serves, without the renderer. The clips
+ * are rendered locally and not in git; a build without them keeps MG4Dash's own home (DesignHome.packed).
+ */
+val carDesignMedia = layout.buildDirectory.dir("generated/car-design-media")
+val pixelDesignMedia = layout.buildDirectory.dir("generated/car-pixel-media")
+/** Both looks have their own clips: half-size videos, and the pixel strips beside them in media/pixel. */
+fun encoding(name: String, script: String, output: Provider<Directory>) = tasks.register<Exec>(name) {
+    val source = rootProject.file("design/media")
+    val clips = fileTree(source) { include("*.mp4", "*.webp") }
+    val encoder = rootProject.file("design/$script")
+    inputs.files(clips).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(encoder)
+    inputs.file(rootProject.file("design/pixel/spec.js"))
+    outputs.dir(output)
+    onlyIf { !clips.isEmpty }
+    // Nothing of an earlier encoding may stay behind in the package
+    doFirst { output.get().asFile.deleteRecursively() }
+    commandLine("node", encoder.absolutePath, source.absolutePath, output.get().asFile.absolutePath)
+}
+val encodeDesignMedia = encoding("encodeDesignMedia", "encode-car-media.mjs", carDesignMedia)
+val encodePixelMedia = encoding("encodePixelMedia", "encode-car-pixel.mjs", pixelDesignMedia)
+val packDesign by tasks.registering(Sync::class) {
+    val design = rootProject.file("design")
+    dependsOn(encodeDesignMedia, encodePixelMedia)
+    into(layout.buildDirectory.dir("generated/design/design"))
+    from(design) {
+        include("index.html", "app.js", "car.js", "player.js", "player-video.js", "player-pixel.js", "skin.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css", "pixel.css", "pixel.ttf", "pixel/spec.js", "pixel/icons.js")
+        include("media/anchors.json")
+    }
+    from(carDesignMedia) {
+        into("media")
+    }
+    from(pixelDesignMedia) {
+        into("media/pixel")
+        exclude("**/*.ppm")
+    }
+    val fonts = Regex("url\\((node_modules/[^)]+)\\)").findAll(design.resolve("fonts.css").readText()).map { it.groupValues[1] }.toList()
+    val words = Regex("'([a-z0-9-]+)'").findAll(design.resolve("app.js").readText()).map { it.groupValues[1] }.toSet()
+    from(design) { include(fonts); include(words.map { "node_modules/lucide-static/icons/$it.svg" }) }
+}
+tasks.configureEach { if (name.startsWith("merge") && name.endsWith("Assets") || name.contains("Lint") || name.startsWith("lint")) dependsOn(packDesign) }
 
 apply(from = rootProject.file("gradle/robolectric-offline.gradle.kts"))
 

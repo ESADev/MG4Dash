@@ -1,0 +1,14 @@
+/* The page around the screen: not part of the design. */
+body{margin:0;background:#26292b;color:#e8eaeb;font:500 15px Barlow,sans-serif;min-height:100vh;display:grid;align-content:center;justify-items:center;gap:20px;padding:16px;box-sizing:border-box}
+#fit{overflow:hidden;border-radius:6px;box-shadow:0 18px 50px #0008}
+#screen{transform-origin:0 0}
+#shell{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:center;align-items:center}
+#shell fieldset{border:0;padding:0;margin:0;display:flex;gap:4px;align-items:center}
+#shell legend{float:left;margin-right:8px;color:#a9b0b4}
+#shell label,#shell button{padding:8px 12px;border-radius:6px;cursor:pointer;background:#34383b;color:inherit;border:0;font:inherit}
+#shell input{position:absolute;opacity:0}
+#shell label:has(:checked){background:#e8eaeb;color:#1b1d1f}
+#shell label:has(:focus-visible),#shell button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#ruler{display:grid;justify-items:center;gap:6px;color:#a9b0b4;font-weight:400}#ruler[hidden]{display:none}#ruler p{margin:0}
+#line{height:14px;box-sizing:border-box;border:solid #e8eaeb;border-width:0 1px 1px}#ruler label{display:flex;align-items:center;gap:10px}#ruler input{accent-color:#e8eaeb}
+#shell .speed input{position:static;opacity:1;width:190px;accent-color:#e8eaeb}#shell output{min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums}
