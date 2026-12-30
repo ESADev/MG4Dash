@@ -159,7 +159,7 @@ class DesignServer(private val context: Context, private val onCommand: (JSONObj
         private const val MAX_BODY = 200_000
         private const val END = "end"
         private val TYPES = mapOf("html" to "text/html; charset=utf-8", "js" to "text/javascript", "css" to "text/css", "json" to "application/json",
-            "png" to "image/png", "webp" to "image/webp", "svg" to "image/svg+xml", "woff2" to "font/woff2", "mp4" to "video/mp4")
+            "png" to "image/png", "webp" to "image/webp", "svg" to "image/svg+xml", "woff2" to "font/woff2", "ttf" to "font/ttf", "mp4" to "video/mp4")
 
         /** The bytes a "Range: bytes=a-b" asks of [size]; null: no range, or one that cannot be served. */
         internal fun part(range: String?, size: Long): LongRange? {

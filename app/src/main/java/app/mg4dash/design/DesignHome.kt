@@ -208,7 +208,7 @@ class DesignHome(private val a: AppCompatActivity) {
         fun wanted(c: Context): Boolean = Prefs(c).designHome && packed(c)
         private var packedAssets: Boolean? = null
         fun packed(c: Context): Boolean = packedAssets ?: (android.os.Build.FINGERPRINT != "robolectric" &&
-            try { c.assets.list("${DesignServer.ROOT}/media").orEmpty().any { it.endsWith(".mp4") } } catch (_: Exception) { false })
+            try { c.assets.list("${DesignServer.ROOT}/media/pixel").orEmpty().any { it.endsWith(".png") } } catch (_: Exception) { false })
             .also { packedAssets = it }
 
         /** One engine for the whole process. Nothing of it asks the network: no safe browsing lists, no reports. */

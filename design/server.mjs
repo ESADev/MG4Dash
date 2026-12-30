@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url)), port = Number(process.env.PORT || 8792);
 const hosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp4': 'video/mp4' };
+  '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.mp4': 'video/mp4' };
 const safe = /^[a-z]+(-[a-z]+)*$/, runs = new Map();
 const body = async (req) => { const parts = []; for await (const p of req) parts.push(p); return Buffer.concat(parts); };
 const raw = (url) => ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', url.searchParams.get('size') === '480x180' ? '480x180' : '1920x720'];

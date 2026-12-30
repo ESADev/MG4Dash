@@ -149,24 +149,25 @@ val carDesignMedia = layout.buildDirectory.dir("generated/car-design-media")
 val encodeDesignMedia by tasks.registering(Exec::class) {
     val source = rootProject.file("design/media")
     val clips = fileTree(source) { include("*.mp4", "*.webp") }
+    inputs.file(rootProject.file("design/pixel/spec.js"))
     val encoder = rootProject.file("design/encode-car-media.mjs")
     inputs.files(clips).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(encoder)
     outputs.dir(carDesignMedia)
     onlyIf { !clips.isEmpty }
-    commandLine("node", encoder.absolutePath, source.absolutePath, carDesignMedia.get().asFile.absolutePath)
+    commandLine("node", encoder.absolutePath, source.absolutePath, carDesignMedia.get().asFile.resolve("pixel").absolutePath)
 }
 val packDesign by tasks.registering(Sync::class) {
     val design = rootProject.file("design")
     dependsOn(encodeDesignMedia)
     into(layout.buildDirectory.dir("generated/design/design"))
     from(design) {
-        include("index.html", "app.js", "car.js", "player.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css")
+        include("index.html", "app.js", "car.js", "player.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css", "pixel.css", "pixel.ttf", "pixel/spec.js", "pixel/icons.js")
         include("media/anchors.json")
     }
     from(carDesignMedia) {
         into("media")
-        include { design.resolve("media/${it.name}").isFile }
+        exclude("**/*.ppm")
     }
     val fonts = Regex("url\\((node_modules/[^)]+)\\)").findAll(design.resolve("fonts.css").readText()).map { it.groupValues[1] }.toList()
     val words = Regex("'([a-z0-9-]+)'").findAll(design.resolve("app.js").readText()).map { it.groupValues[1] }.toSet()

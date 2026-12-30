@@ -4,18 +4,10 @@ import { WELCOME_UI, OVERSCAN, HOME_Y } from './clips.js';
 import { tap } from './sound.js';
 import { car } from './car.js';
 import { Track } from './motion.js';
+import { SEAT, HELM, BATTERY_HEAT, PLAY, LOCK, FOG, STAR } from './pixel/icons.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const screen = $('#screen'), root = document.documentElement;
 const ic = (n, size, more = '') => `<span class="i ${more}" style="--i:url(node_modules/lucide-static/icons/${n}.svg)${size ? `;width:${size}px;height:${size}px` : ''}"></span>`;
-const svg = (cls, body) => `<svg class="s ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-// Icons with moving parts
-const waves = '<g class="waves"><path d="M15.5 4c-1 1 1 2 0 3s1 2 0 3"/><path d="M19.5 4c-1 1 1 2 0 3s1 2 0 3"/></g>';
-const SEAT = svg('seat', `<path d="M5.6 3.2c1.3-.5 2.7.2 3 1.500l1.9 8.300h5.800a2.2 2.2 0 0 1 2.2 2.200v1.800H9.200a3 3 0 0 1-2.9-2.300L4.3 5.600c-.2-1 .3-2 1.3-2.400Z"/><path d="M10 17v3.500M17 17v3.5"/>${waves}`);
-const HELM = svg('helm', '<circle cx="12" cy="12" r="9"/><path d="M3.4 10.500c5-1.7 12.2-1.7 17.2 0M9.5 14.5 7.3 19.600M14.5 14.500l2.2 5.1"/><path d="M9 10.200v2.300a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-2.3"/>');
-const BATTERY_HEAT = svg('battery-heat-symbol', '<rect x="2" y="6" width="17" height="12" rx="2"/><path d="M22 10v4"/><path class="battery-heat-coil" d="M5.5 12h1c.8-3 2-3 2.8 0s2 3 2.8 0 2-3 2.8 0h1.6"/>');
-const PLAY = svg('pp', '<path class="a"/><path class="b"/>');
-const LOCK = svg('lock', '<path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="3" y="11" width="18" height="11" rx="2"/>');
-const FOG = svg('fog', '<path d="M10 5C5.5 5 4 8.6 4 12s1.5 7 6 7ZM13 8h7M13 12h7M13 16h7M16.5 5.5c-1.4 1.6 1.4 2.4 0 4s1.4 2.4 0 4 1.4 2.4 0 4"/>');
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const tr = (n, d = 1) => n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -36,7 +28,7 @@ const chosenLook = () => $('[name=look]:checked').value, setLook = (v) => { S.lo
 setLook(chosenLook());
 let rate = 1;
 /** A small movement on one element; `scale`, `rotate` and `translate` leave its own transform alone. */
-const anim = (e, frames, ms, easing = 'cubic-bezier(.16,1,.3,1)', more) => { if (!e || reduced) return null; const a = e.animate(frames, { duration: ms, easing, ...more }); a.playbackRate = rate; return a; };
+const anim = (e, frames, ms, easing = 'cubic-bezier(.16,1,.3,1)', more) => { if (!e || reduced) return null; const a = e.animate(frames, { duration: ms, ...more, easing: `steps(${Math.max(1, Math.round(ms * 6 / 1000))}, end)` }); a.playbackRate = rate; return a; };
 
 // ── Pages ────────────────────────────────────────────────────────────────────
 // Title, artist, two colours and a light of the cover, seconds. A station has no length.
@@ -61,7 +53,6 @@ function nextSong(d) {
   const shown = shownSongs(), rows = shown.length ? shown : items().map((_, i) => i);
   return d > 0 ? rows.find((i) => i > S.song) ?? rows[0] : rows.findLast((i) => i < S.song) ?? rows.at(-1);
 }
-const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.85 5.77 6.37.93-4.61 4.49 1.09 6.34L12 17.34l-5.7 2.99 1.09-6.34L2.78 9.5l6.37-.93z"/></svg>';
 const RAIL = [['home', 'house', 'Ana ekran'], ['climate', 'fan', 'Klima'], ['energy', 'zap', 'Enerji'], ['vehicle', 'car', 'Araç'], ['phone', 'phone', 'Telefon'], ['apps', 'layout-grid', 'Uygulamalar']];
 const play = `<button class="round" aria-label="Oynat ya da duraklat" data-a="play">${PLAY}</button>`;
 const skip = (d) => `<button class="round" aria-label="${d < 0 ? 'Önceki' : 'Sonraki'}" data-a="skip:${d}">${ic(d < 0 ? 'skip-back' : 'skip-forward')}</button>`;
@@ -230,11 +221,14 @@ function paintFrequency() {
 
 // ── Android Auto, a stand-in at its real size ────────────────────────────────
 {
-  const way = (d, w) => `<path d="${d}" fill="none" stroke="var(--road)" stroke-width="${w}"/>`;
-  let grid = '';
-  for (let k = -7; k < 16; k++) grid += way(`M${k * 170 - 200} 760 L${k * 170 + 190} -40`, k % 3 ? 10 : 20) + way(`M-400 ${k * 104 + 90} L1720 ${k * 104 - 180}`, k % 4 ? 8 : 18);
-  $('#auto').innerHTML = `<svg class="map" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" overflow="visible"><rect x="-400" width="2100" height="720" fill="var(--land)"/><path d="M820 760 Q900 480 1720 380 V760Z" fill="var(--sea)"/><path d="M560 40l170-22 60 120-170 26z" fill="var(--park)"/>${grid}
-    <path d="M806 760 L846 545 L952 330 L1720 226" fill="none" stroke="#3f8cff" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"/><g transform="translate(846 545) rotate(16)"><circle r="40" fill="#3f8cff44"/><path d="M0-26 20 22 0 11-20 22Z" fill="#fff" stroke="#1d5fc4" stroke-width="3"/></g></svg>
+  const block = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
+  let grid = block(-400, 0, 2100, 720, 'var(--land)') + block(1000, 520, 700, 240, 'var(--sea)') + block(580, 40, 180, 140, 'var(--park)');
+  for (let x = -370; x < 1700; x += 200) grid += block(x, 0, 20, 720, 'var(--road)');
+  for (let y = 100; y < 720; y += 140) grid += block(-400, y, 2100, 20, 'var(--road)');
+  // The route goes up and to the right in steps
+  const route = [[820, 560, 40, 200], [820, 530, 80, 30], [860, 380, 40, 150], [860, 350, 110, 30], [940, 230, 40, 120], [940, 200, 780, 30]].map((r) => block(...r, '#3a7fc4')).join('');
+  const arrow = [[830, 510, 20, 20], [820, 530, 40, 20], [810, 550, 60, 20], [800, 570, 20, 20], [860, 570, 20, 20]].map((r) => block(...r, '#ffffff')).join('');
+  $('#auto').innerHTML = `<svg class="map" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" overflow="visible" shape-rendering="crispEdges">${grid}${route}${arrow}</svg>
     <div class="card" style="left:40px;top:28px;width:430px;padding:26px 28px;background:#1b6b45;color:#fff"><div class="row">${ic('corner-up-right', 68)}<div><b style="font-size:44px;font-weight:600">250 m</b><br>Atatürk Caddesi</div></div></div>
     <div class="card" style="left:40px;top:470px;width:430px;padding:22px 28px"><div style="font-size:34px;font-weight:600">24 dk</div><span class="soft">17 km, varış <span data-v="eta"></span></span></div>
     <div class="card" style="left:0;right:0;top:624px;border-radius:0;height:96px;display:flex;align-items:center;gap:52px;padding:0 44px 0 56px">${['layout-grid', 'map', 'music', 'phone', 'mic'].map((i) => ic(i, 40)).join('')}<span style="margin-left:auto" class="soft aa-note">Android Auto (temsili)</span></div>
@@ -341,7 +335,7 @@ const mood = () => {
   if (list.dataset.key !== key) {
     // The rows come in one after another only for another list, not when a star changes this one
     const fresh = list.dataset.list !== `${S.src} ${filter}`; list.dataset.key = key; list.dataset.list = `${S.src} ${filter}`;
-    list.innerHTML = rows.map((i) => { const [n, who, a, b, c] = items()[i]; return `<div class="m-row"><button data-a="pick:${i}"><span class="chip" style="background:linear-gradient(150deg,${a},${b} 75%)"><i style="background:${c}"></i></span><span class="title"><b>${esc(n)}</b><span class="soft">${esc(who)}</span></span><span class="eq"><i></i><i></i><i></i></span></button><button class="fav" data-a="fav:${i}">${STAR}</button></div>`; }).join('')
+    list.innerHTML = rows.map((i) => { const [n, who, a, b, c] = items()[i]; return `<div class="m-row"><button data-a="pick:${i}"><span class="chip" style="background:linear-gradient(150deg,${a} 0 50%,${b} 50% 75%)"><i style="background:${c}"></i></span><span class="title"><b>${esc(n)}</b><span class="soft">${esc(who)}</span></span><span class="eq"><i></i><i></i><i></i></span></button><button class="fav" data-a="fav:${i}">${STAR}</button></div>`; }).join('')
       || '<p class="soft">Favori yok. Çalan öğeyi yıldızla ya da Tümü listesinden seç.</p>';
     if (fresh) $$('.m-row', list).forEach((e, i) => anim(e, [{ translate: '40px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], 520, undefined, { delay: 40 * i, fill: 'backwards' }));
   }
@@ -802,8 +796,9 @@ function layout() { const m = $('#music').style; m.left = S.split ? `${panelLeft
 function frame(now) {
   requestAnimationFrame(frame);
   // The car's computer draws 30 even pictures a second rather than 60 uneven ones
-  if (car && now - last < 30) return;
-  const dt = Math.min(car ? 0.1 : 0.05, Math.max(0, now - last) / 1000) * rate, t = now / 1000; last = now;
+  // Six pictures a second, like the clips; thirty only while a finger moves the divider
+  if (now - last < (drag ? 32 : 160)) return;
+  const dt = Math.min(0.25, Math.max(0, now - last) / 1000) * rate, t = now / 1000; last = now;
   for (const k in T) T[k].step(dt);
   if (drag?.moved) { T.wide.v += (drag.x - T.wide.v) * (1 - Math.exp(-dt * 28)); T.wide.to_ = T.wide.v; T.wide.k = null; }
   S.speed = T.speed.v; if (S.car === 'drive') pace();
