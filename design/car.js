@@ -14,7 +14,7 @@ function create() {
   const post = (body) => fetch('car/do', { method: 'POST', body: JSON.stringify(body) }).catch(() => {});
   const flush = () => { const set = queue; queue = {}; timer = null; post({ set }); };
   const self = {
-    out: null, inside: null, range: null, avg: null, kw: null, minutes: null, tyres: null, aux: null, history: null, historyAvg: null, bt: false, profiles: null, fromText: null, aaRect: '', autoShown: false,
+    out: null, inside: null, range: null, avg: null, kw: null, minutes: null, charging: false, tyres: null, aux: null, history: null, historyAvg: null, bt: false, profiles: null, fromText: null, aaRect: '', autoShown: false,
     send: (name, value) => post({ do: name, value }),
     /** Called on every paint: what differs from what the car last said was changed on the page. */
     sync(S) {
@@ -52,6 +52,7 @@ function create() {
       };
       const state = (m) => {
         const now = performance.now();
+        self.charging = m.car === 'charge' && m.paused === false;
         for (const k of SHARED) {
           if (!(k in m)) continue;
           if (held[k] > now && m[k] !== S[k]) continue;

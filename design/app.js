@@ -117,7 +117,7 @@ const autoFace = (connected) => `<span class="aa-face" aria-hidden="true">
 // The four labels match EnergyPage.currentLabels. Power and remaining time are demo values.
 const acPower = { '6 A': 1.4, '8 A': 1.8, '16 A': 3.7, Maksimum: 7.2 };
 const plugged = () => S.car === 'charge';
-const charging = () => plugged() && S.chargeLock && !S.paused && S.soc < S.limit;
+const charging = () => plugged() && (car ? car.charging : S.chargeLock && !S.paused && S.soc < S.limit);
 const chargeState = () => !plugged() ? 'Kablo takılı değil' : S.soc >= S.limit ? 'Sınıra ulaşıldı' :
   !S.chargeLock ? 'Şarj kilidi açık' : S.paused ? 'Şarj durduruldu' : 'Şarj oluyor';
 const chargeLimit = slide('limit', 'plug-zap', 'Şarj sınırı', 40, 100, 10);
@@ -140,7 +140,7 @@ $('#ui').innerHTML = `
   ${at(168, 236, 330, 1, `<div class="swap"><div data-only="park charge"><div class="big"><span data-v="range"></span><small>km</small></div></div><div data-only="drive"><div class="big speed"><span data-v="speed"></span><small>km/sa</small></div></div></div>
      <div class="row home-bar-label"><span class="battery-bar-label">${outsidePrefix}<span><span data-v="soc"></span><span class="drive-range"> · <span data-v="range2"></span></span></span></span></div><div class="bar"><i data-soc></i></div>`)}
   ${at(168, 442, 330, 2, chargeTools)}
-  ${at(168, 442, 330, 2, batteryHeat(true), 'z-index:1')}
+  ${at(168, 442, 330, 2, batteryHeat(true), 'z-index:1;pointer-events:none')}
   ${at(1440, 36, 432, 2, `<button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button>`)}
   ${at(1440, 172, 432, 3, `<div class="player"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}<span class="from" data-from></span></button><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
   ${at(168, 572, 124, 4, profileButton, 'z-index:1')}
@@ -319,7 +319,7 @@ const V = { date: () => new Date().toLocaleDateString('tr-TR', { day: 'numeric',
   current: () => S.current,
   lockAction: () => S.chargeLock ? 'Şarj kilidini aç' : 'Şarjı kilitle',
   lockShort: () => S.chargeLock ? 'Kilidi aç' : 'Kilitle',
-  runAction: () => S.soc >= S.limit ? 'Sınırda' : charging() ? 'Bitir' : 'Başlat',
+  runAction: () => charging() ? 'Bitir' : S.soc >= S.limit ? 'Sınırda' : 'Başlat',
   plugInfo: () => charging() ? `Şarj · ${V.kw()}` : !S.chargeLock ? 'Kilit açık' : S.soc >= S.limit ? 'Sınırda' : 'Durduruldu',
   chg: () => {
     if (!charging()) return chargeState();
@@ -416,7 +416,7 @@ function paintEnergy() {
     const visible = shortcuts && !!dock.closest('#side') === S.split;
     dock.inert = !visible;
     if (!visible && dock.hasAttribute('data-edit')) showLimit(dock, false, false);
-    const run = $('[data-a=chargeRun]', dock), limit = S.soc >= S.limit;
+    const run = $('[data-a=chargeRun]', dock), limit = !charging() && S.soc >= S.limit;
     run.disabled = !plugged() || limit;
     run.setAttribute('aria-label', limit ? 'Şarj sınırına ulaşıldı' : charging() ? 'Şarjı bitir' : 'Şarjı başlat');
     const icon = limit ? 'battery-full' : charging() ? 'circle-stop' : 'circle-play';
@@ -510,8 +510,8 @@ function drawHistory() {
 pressures(); drawHistory();
 const T = Object.fromEntries(Object.entries({ speed: 0, wide: 1920, beside: 0, compact: 0, flip: 0, warm: 0 }).map(([k, v]) => [k, new Track(v)]));
 // The launcher's panel beside Android Auto: as it opens, its limits, and from where it shows everything at once.
-// Keep enough usable width for the phone's Maps and app bar at a constant video scale.
-const GAP = 24, PANEL = 640, NARROW = 340, WIDEST = 944, ROOMY = 920;
+// The phone gets at least 720 px, and all three launcher groups fit from ROOMY onward.
+const GAP = 24, PANEL = 640, NARROW = 340, WIDEST = 1920 - GAP - 720, ROOMY = 980;
 T.flip.v = T.flip.to_ = S.flip ? 1 : 0;
 // While Android Auto opens or closes the panel keeps the layout it is going to have, or had
 let cap = WIDEST;
@@ -562,7 +562,7 @@ const DO = {
     if (!S.chargeLock) S.paused = true;
   },
   startCharge() { S.chargeLock = true; S.paused = false; },
-  stopCharge() { S.paused = true; },
+  stopCharge() { if (car) car.send('stopCharge'); else S.paused = true; },
   chargeRun() { if (charging()) DO.stopCharge(); else DO.startCharge(); },
   editLimit(_, b) { showLimit(b.closest('.charge-tools'), true); },
   closeLimit(_, b) { showLimit(b.closest('.charge-tools'), false); },
@@ -820,8 +820,10 @@ function pace() {
 function setGoal(v) { goal = v; T.speed.to(v, reduced ? 0 : 0.8 + Math.abs(v - T.speed.v) / 45); $('#speed').value = v; $('#speedv').textContent = v; }
 function setCar(v, resume) {
   if (S.car !== v) {
-    S.chargeLock = resume?.chargeLock ?? (v === 'charge');
-    S.paused = resume?.paused ?? false;
+    if (!car || resume) {
+      S.chargeLock = resume?.chargeLock ?? (v === 'charge');
+      S.paused = resume?.paused ?? false;
+    }
   }
   S.car = v;
   $(`[name=car][value=${v}]`).checked = true;
