@@ -321,6 +321,8 @@
     <string name="st_home_desc">„Nahradit domovskou obrazovku SAIC“ nastaví MG4Dash jako domovskou obrazovku. Nic se neodinstaluje ani nesmaže: původní domovská obrazovka se pouze vypne jako domovská obrazovka a zbytek vozu funguje jako dřív (kamera, rádio, zdroje zvuku, systémová lišta). Režim údržby ji jedním dotykem znovu zapne, například před návštěvou servisu.</string>
     <string name="st_design_home">Nová domovská obrazovka</string>
     <string name="st_design_home_desc">Vypnuto: vrátí se vlastní domovská obrazovka MG4Dash.</string>
+    <string name="st_design_auto_open">Otevírat Android Auto automaticky</string>
+    <string name="st_design_auto_open_desc">Na nové domovské obrazovce otevře panel Android Auto po připojení telefonu nebo pokud je telefon připojený už při spuštění.</string>
     <string name="st_replace">Nahradit domovskou obrazovku SAIC</string>
     <string name="st_valet">Režim údržby</string>
     <string name="st_rescue_note">Záchranná síť: pokud se MG4Dash přestane spouštět nebo několikrát za sebou spadne, MG4Dash Rescue jej při dalším spuštění opraví, nebo vrátí původní domovskou obrazovku SAIC.</string>

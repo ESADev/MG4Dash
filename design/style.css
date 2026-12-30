@@ -325,7 +325,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 .side-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .side-controls .key{min-width:0;padding:4px}
 .side-controls [data-a=profile] span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-@container (width < 600px) or (width >= 1004px){
+@container (width < 600px) or (width >= 920px){
   .side-controls{grid-template-columns:repeat(6,minmax(0,1fr))}
   .side-controls .key{grid-column:span 2}
   .side-controls .key:nth-child(n+4){grid-column:span 3}
@@ -343,13 +343,14 @@ h2{margin:0;font-size:34px;font-weight:600}
   #side .charge-editor .slide .i{display:block}
   #side .charge-editor .slide>span{padding:0 24px;gap:16px;font-size:24px}
 }
-@container (width < 600px) or (width >= 1004px){
+@container (width < 600px) or (width >= 920px){
   #sidebody .mini{height:216px}
   [data-side=media] .mini{display:block;padding:4px 0;border-radius:26px;background:color-mix(in oklab,var(--c2) 24%,var(--fill))}
   [data-look=day] [data-side=media] .mini{background:linear-gradient(160deg,color-mix(in oklab,var(--c1) 20%,white),color-mix(in oklab,var(--c2) 12%,white));box-shadow:0 1px 2px #00000014,0 10px 26px #0000001a}
   .mini .track{width:100%;height:100px;padding:0 18px!important;gap:16px}
   .mini .cover{width:68px;height:68px;border-radius:14px}
-  .mini-ctl{display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;margin-top:8px;gap:0}
+  .mini-ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center;margin-top:8px;gap:0}
+  .mini-ctl .round{max-width:100%}
   .mini-ctl [data-a="skip:-1"]{display:grid}
   .mini-ctl .round{background:none!important}.mini-ctl [data-a=play]{background:var(--on)!important;color:var(--on-ink)!important;scale:.92}
   [data-side=climate] .mini{display:grid;grid-template-columns:1fr 1fr;gap:16px 8px}
@@ -366,7 +367,7 @@ h2{margin:0;font-size:34px;font-weight:600}
   #side .line>.soft{font-size:20px}
 }
 /* Wide enough for all three blocks: no tabs, more room for the car */
-@container (width >= 1004px){
+@container (width >= 920px){
   #side .status{top:392px}
   #side .side-tabs{display:none}
   .side-sheet .sheet{left:auto;width:600px}

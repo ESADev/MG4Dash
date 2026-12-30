@@ -321,6 +321,8 @@
     <string name="st_home_desc">“SAIC ana ekranını değiştir” MG4Dash\'i ana ekran yapar. Hiçbir şey kaldırılmaz veya silinmez: orijinal ana ekran yalnızca ana ekran olarak kapatılır, aracın geri kalanı eskisi gibi çalışır (kamera, radyo, ses kaynakları, sistem çubuğu). Bakım modu onu tek dokunuşla yeniden açar, örneğin bayi ziyaretinden önce.</string>
     <string name="st_design_home">Yeni ana ekran</string>
     <string name="st_design_home_desc">Kapalıyken MG4Dash\'in kendi ana ekranı gelir.</string>
+    <string name="st_design_auto_open">Android Auto’yu otomatik aç</string>
+    <string name="st_design_auto_open_desc">Yeni ana ekranda telefon bağlandığında veya açılışta zaten bağlıysa Android Auto penceresini aç.</string>
     <string name="st_replace">SAIC ana ekranını değiştir</string>
     <string name="st_valet">Bakım modu</string>
     <string name="st_rescue_note">Güvenlik ağı: MG4Dash artık açılmazsa veya art arda birkaç kez çökerse, MG4Dash Rescue bir sonraki açılışta onu onarır ya da orijinal SAIC ana ekranını geri getirir.</string>

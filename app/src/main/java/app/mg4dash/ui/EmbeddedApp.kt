@@ -145,6 +145,12 @@ object EmbeddedApp {
         if (sv.translationX != x) { sv.translationX = x; sv.invalidate() }
     }
 
+    /** ActivityView registers its touch region at layout time, before an off-screen surface is uncovered. */
+    fun updateTouchLocation(v: View) {
+        try { v.javaClass.getMethod("onLocationChanged").invoke(v) }
+        catch (e: Exception) { Log.w(TAG, "update touch location: ${e.message}") }
+    }
+
     /** The SAIC phone (A9 firmwares), whose call window brought the top bar back during calls. */
     const val SAIC_PHONE = "com.saicmotor.btphone"
     /** SystemUI, whose climate pop-up forced the top bar (30/11). */

@@ -321,6 +321,8 @@
     <string name="st_home_desc">« Remplacer l\'accueil SAIC » fait de MG4Dash l\'écran d\'accueil. Rien n\'est désinstallé ni supprimé : l\'accueil d\'origine est seulement désactivé en tant qu\'écran d\'accueil, et le reste de la voiture fonctionne comme avant (caméra, radio, sources audio, barre du haut). Le mode Entretien le réactive en un geste, par exemple avant une révision en concession.</string>
     <string name="st_design_home">Nouvel écran d\'accueil</string>
     <string name="st_design_home_desc">Désactivé : l\'accueil d\'origine de MG4Dash revient.</string>
+    <string name="st_design_auto_open">Ouvrir Android Auto automatiquement</string>
+    <string name="st_design_auto_open_desc">Sur le nouvel écran d’accueil, ouvrir le panneau Android Auto quand un téléphone se connecte ou est déjà connecté au démarrage.</string>
     <string name="st_replace">Remplacer l\'accueil SAIC</string>
     <string name="st_valet">Mode Entretien</string>
     <string name="st_rescue_note">Filet de sécurité : si MG4Dash ne démarre plus ou plante plusieurs fois de suite, MG4Dash Rescue le répare au démarrage suivant, ou remet l\'accueil SAIC d\'origine.</string>

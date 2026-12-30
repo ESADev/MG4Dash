@@ -59,7 +59,7 @@ function create() {
         }
         for (const k of ['outsideC', 'socKnown', 'out', 'inside', 'range', 'avg', 'kw', 'minutes', 'tyres', 'aux', 'history', 'historyAvg', 'bt', 'profiles', 'radioBand', 'radioBridge']) self[k] = m[k] ?? null;
         S.soc = m.soc ?? 0;
-        ui.night(m.night); ui.car(m.car); ui.speed(m.speed ?? 0); ui.connected(m.aa);
+        ui.night(m.night); ui.car(m.car); ui.speed(m.speed ?? 0); ui.connected(m.aa, m.aaAutoOpen, m.aaLayout);
         started = true; media(m.media); ui.pressures(); ui.history(); ui.paint();
       };
       const events = new EventSource('car/events');
@@ -70,6 +70,10 @@ function create() {
       events.addEventListener('home', () => ui.home());
       events.addEventListener('welcome', () => ui.welcome());
       events.addEventListener('tap', (e) => ui.tap(e.data));
+      events.addEventListener('dividerDrag', (e) => {
+        const [phase, x] = e.data.split(' ');
+        ui.dividerDrag(phase, Number(x));
+      });
     },
     /** Where Android Auto's own picture belongs, for the app that lays it there. */
     place(rect) {

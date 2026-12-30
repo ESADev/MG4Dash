@@ -510,8 +510,8 @@ function drawHistory() {
 pressures(); drawHistory();
 const T = Object.fromEntries(Object.entries({ speed: 0, wide: 1920, beside: 0, compact: 0, flip: 0, warm: 0 }).map(([k, v]) => [k, new Track(v)]));
 // The launcher's panel beside Android Auto: as it opens, its limits, and from where it shows everything at once.
-// Android Auto needs at least 800 x 480; it always has the full height here.
-const GAP = 24, PANEL = 640, NARROW = 340, WIDEST = 1920 - GAP - 800, ROOMY = 1004;
+// Keep enough usable width for the phone's Maps and app bar at a constant video scale.
+const GAP = 24, PANEL = 640, NARROW = 340, WIDEST = 944, ROOMY = 920;
 T.flip.v = T.flip.to_ = S.flip ? 1 : 0;
 // While Android Auto opens or closes the panel keeps the layout it is going to have, or had
 let cap = WIDEST;
@@ -519,6 +519,17 @@ const panelWidth = () => clamp(T.wide.v, NARROW, cap), panelLeft = () => T.flip.
 /** The launcher's panel on its way to the other side, pushing Android Auto out of its place: from 0 the left, 1 the right. */
 let push = null;
 let panel = PANEL, drag = null, welcoming = false, fanSpeed = 0, fanAngle = 0, song_ = 0.36, goal = 72, stood = 0, curtain = -1e4;
+let autoLayout = { width: WIDEST, splitWidth: WIDEST, left: true };
+let readAutoLayout = false, autoOpen = false, pendingAutoOpen = false;
+function saveAutoLayout() {
+  autoLayout = { width: panel, splitWidth: panel || autoLayout.splitWidth, left: S.flip };
+  car?.send('aaLayout', autoLayout);
+}
+function maybeOpenAuto() {
+  if (welcoming || !pendingAutoOpen || !S.connected) return;
+  pendingAutoOpen = false;
+  if (!S.split) { S.sheet = S.stock = false; DO.openPanel(); }
+}
 const driving = () => S.moving && S.scene && !reduced && (S.split || S.page === 'home');
 function view() {
   if (car && S.split && panel === 0) return 'home';
@@ -536,7 +547,7 @@ function place(small) {
   return [x - 960 * s, y - HOME_Y * s, s];
 }
 /** The colours stay until Android Auto has drawn itself at the new size. */
-function setPanel(w, seconds) { panel = w; T.wide.to(w, reduced ? 0 : seconds); paint(); }
+function setPanel(w, seconds) { panel = w; saveAutoLayout(); T.wide.to(w, reduced ? 0 : seconds); paint(); }
 
 const bump = (e, frames, ms) => anim(e, frames, ms, 'cubic-bezier(.3,1.5,.5,1)');
 // A turn has to end on the picture it began with, or the icon jumps when the animation lets go of it.
@@ -604,8 +615,10 @@ const DO = {
   openPanel() {
     S.apps = S.music = false; S.split = !S.split;
     if (S.split) {
-      S.page = 'home'; S.flip = true; T.flip.to(1, 0);
-      panel = cap = WIDEST; T.wide.to(WIDEST, reduced ? 0 : 0.32);
+      pendingAutoOpen = false;
+      S.page = 'home'; S.flip = autoLayout.left; T.flip.to(S.flip ? 1 : 0, 0);
+      panel = autoLayout.width; cap = clamp(panel, NARROW, WIDEST);
+      T.wide.to(panel, reduced ? 0 : 0.32);
     } else {
       cap = clamp(panel, NARROW, WIDEST);
       endDrag();
@@ -619,10 +632,11 @@ const DO = {
   },
   divider() {
     bubble(false);
-    if (!panel) return setPanel(PANEL, 0.25);
+    if (!panel) return setPanel(autoLayout.splitWidth, 0.25);
     if (push) return;
     push = { from: S.flip ? 1 : 0 };
     S.flip = !S.flip;
+    saveAutoLayout();
     T.flip.to(S.flip ? 1 : 0, reduced ? 0 : 0.32);
   },
   skin(name) { setSkin(name); },
@@ -854,7 +868,7 @@ function frame(now) {
       const rooms = [[right + gap, 1920 - right - gap, false], [0, left - gap, true]];
       put(auto, ...rooms[push.from]); put(ghost, ...rooms[1 - push.from]);
     } else {
-      const w = Math.max(800, 1920 - wide - gap);
+      const w = Math.max(1920 - WIDEST - GAP, 1920 - wide - gap);
       put(auto, S.flip ? 1920 - wide - gap - w : wide + gap, w, S.flip); ghost.style.visibility = 'hidden';
     }
     const middle = clamp(S.flip ? 1920 - wide - gap / 2 : wide + gap / 2, 14, 1906);
@@ -868,7 +882,7 @@ function frame(now) {
   // Update the projection only after the divider has been released.
   if (car && !drag) {
     const on = S.split && !T.wide.k && !push && !S.stock && wide < 1915, w = on ? (panel === 0 ? 1920 : Math.round(1920 - wide - GAP)) : 0;
-    car.place(on ? { on, x: panel === 0 || S.flip ? 0 : 1920 - w, w, left: S.flip, round: Math.round(Math.min(32, wide / 4)), day: S.look === 'day', bubble: $('#swap').inert ? '' : panel ? 'swap' : 'panel' } : { on });
+    car.place(on ? { on, x: panel === 0 || S.flip ? 0 : 1920 - w, w, left: S.flip, round: Math.round(Math.min(32, wide / 4)), day: S.look === 'day', backdrop: S.music ? 'music' : view(), bubble: $('#swap').inert ? '' : panel ? 'swap' : 'panel' } : { on });
   }
   if (S.play && !document.hidden) { song_ += dt / (current()[5] || 1e9); if (car) song_ = Math.min(1, song_); else if (song_ >= 1) DO.change(() => { S.song = nextSong(1); }, 1); }
   const time = filled(car ? Math.round(song_ * 200) / 200 : song_);
@@ -899,7 +913,7 @@ async function welcome(boot) {
   if (welcoming) return; welcoming = true;
   endDrag(); S.stock = S.apps = S.split = S.music = false; S.page = 'home'; if (S.car === 'drive') setCar('park');
   screen.classList.add('welcome'); T.wide.to(1920, 0); T.beside.to(0, 0); paint();
-  try { await player.welcome(() => screen.classList.remove('welcome'), WELCOME_UI, boot ? 0 : 0.45); } finally { screen.classList.remove('welcome'); welcoming = false; followLook(); paint(); }
+  try { await player.welcome(() => screen.classList.remove('welcome'), WELCOME_UI, boot ? 0 : 0.45); } finally { screen.classList.remove('welcome'); welcoming = false; followLook(); maybeOpenAuto(); paint(); }
 }
 
 // ── The page around ─────────────────────────────────────────────────────────
@@ -980,13 +994,20 @@ if (car) {
     night(on) { $(`[name=look][value=${on ? 'night' : 'day'}]`).checked = true; followLook(); },
     car(v) { if (v === S.car) return; S.car = v; if (v !== 'drive') { S.moving = S.fast = false; T.speed.to(0, 0.3); } },
     speed(v) { if (S.car === 'drive' && T.speed.to_ !== v) T.speed.to(v, reduced ? 0 : 0.7); },
-    connected(on) {
-      if (on !== S.connected) {
-        S.connected = on;
-        if (on) {
-          if (!S.split) { S.sheet = S.stock = false; DO.openPanel(); }
-        } else if (S.split) DO.split();
+    connected(on, open, saved) {
+      if (!readAutoLayout) {
+        readAutoLayout = true;
+        if (Number.isInteger(saved?.width) && Number.isInteger(saved.splitWidth) && typeof saved.left === 'boolean') autoLayout = {
+          width: saved.width === 0 ? 0 : clamp(saved.width, NARROW, WIDEST),
+          splitWidth: clamp(saved.splitWidth, NARROW, WIDEST),
+          left: saved.left,
+        };
       }
+      if (on && open && (!S.connected || !autoOpen)) pendingAutoOpen = true;
+      S.connected = on; autoOpen = open;
+      if (!autoOpen) pendingAutoOpen = false;
+      if (!on && S.split) DO.split();
+      maybeOpenAuto();
       showConnection();
     },
     /** The Home key: Android Auto goes at any width and the whole home screen comes. */
@@ -994,11 +1015,18 @@ if (car) {
     /** The car starts again: the first profile is the next one. */
     async welcome() {
       S.profile = 1;
+      pendingAutoOpen = S.connected && autoOpen;
       if (!reduced) await welcome();
-      if (S.connected && !S.split) DO.openPanel();
+      else maybeOpenAuto();
       paint();
     },
     tap(name) { DO[name]?.(); paint(); },
+    dividerDrag(phase, x) {
+      if (phase === 'down' && !drag && S.split) startDivider('native', x);
+      if (drag?.id !== 'native') return;
+      if (phase === 'move') moveDivider(x);
+      if (phase === 'up' || phase === 'cancel') dropDivider(x, phase === 'cancel');
+    },
   });
 }
 if (opening) welcome(true);
