@@ -67,6 +67,7 @@ function create() {
       events.addEventListener('toast', (e) => ui.toast(e.data));
       events.addEventListener('apps', (e) => ui.apps(JSON.parse(e.data)));
       events.addEventListener('auto', (e) => { self.autoShown = e.data === self.aaRect; });
+      events.addEventListener('aaReset', () => { self.aaRect = ''; self.autoShown = false; });
       events.addEventListener('home', () => ui.home());
       events.addEventListener('welcome', () => ui.welcome());
       events.addEventListener('tap', (e) => ui.tap(e.data));

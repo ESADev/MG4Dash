@@ -72,8 +72,10 @@ class DesignHome(private val a: AppCompatActivity) {
     private val link = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
             val connected = i?.getBooleanExtra("connected", false) == true
-            if (!connected && car.linkConnected == true) auto.sessionLost()
+            val previous = car.linkConnected
             car.linkConnected = connected
+            if (!connected && previous == true) auto.sessionLost()
+            if (connected && previous == false) server.tell("aaReset", "")
         }
     }
 
