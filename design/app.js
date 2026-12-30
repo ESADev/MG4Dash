@@ -113,7 +113,7 @@ const chargeState = () => !plugged() ? 'Kablo takılı değil' : S.soc >= S.limi
   !S.chargeLock ? 'Şarj kilidi açık' : S.paused ? 'Şarj durduruldu' : 'Şarj oluyor';
 const chargeLimit = slide('limit', 'plug-zap', 'Şarj sınırı', 40, 100, 10);
 // The editor takes the place of the three shortcuts, even on the narrowest split.
-const batteryHeat = (home = false) => `<button class="key warm battery-heat" data-t="isit"${home ? ' data-home-heat inert' : ''}>${ic('thermometer')}${ic('circle-alert', 0, 'heat-warning')}Bataryayı ısıt</button>`;
+const batteryHeat = (home = false) => `<button class="key warm battery-heat" data-t="isit" aria-label="Bataryayı ısıt"${home ? ' data-home-heat inert' : ''}>${ic('thermometer')}${ic('circle-alert', 0, 'heat-warning')}<span class="battery-heat-label">Bataryayı ısıt</span></button>`;
 const chargeTools = `<div class="charge-tools" role="group" aria-label="Şarj kontrolleri" inert>
   <div class="charge-actions">
     <button class="key" data-a="chargeRun"><span class="run-icon"></span><span data-v="runAction"></span></button>

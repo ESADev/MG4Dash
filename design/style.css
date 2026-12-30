@@ -434,8 +434,9 @@ h2{margin:0;font-size:34px;font-weight:600}
 .battery-heat .heat-warning,.battery-heat[data-warning] .i:not(.heat-warning){display:none}
 .battery-heat[data-warning] .heat-warning{display:inline-block}
 .key.battery-heat[inert]{opacity:0;translate:0 8px;pointer-events:none}
-#side .side-battery-heat{left:var(--pad);top:192px}
-#side .side-battery-heat .key{min-height:76px;padding:0 14px;font-size:21px}
+#side .side-battery-heat{right:var(--pad);top:24px}
+#side .side-battery-heat .key{width:76px;height:76px;min-width:76px;min-height:76px;padding:0;justify-content:center}
+#side .battery-heat-label{display:none}
 [data-app] #screen{transition:none}
 [data-app] .aa-face:last-child{transition:opacity .18s;clip-path:none}
 [data-app] #screen[data-offline] .aa-face:last-child{opacity:0;clip-path:none}
