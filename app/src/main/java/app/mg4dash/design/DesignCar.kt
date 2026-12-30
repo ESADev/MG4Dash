@@ -42,7 +42,6 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
     private val local = LocalMusic
     private var localScan: kotlinx.coroutines.Job? = null
     @Volatile private var radioSelected = false
-    val navigation: ComponentName? get() = prefs.mapApp?.let(ComponentName::unflattenFromString)
     @Volatile var linkConnected: Boolean? = null
 
     /** What is read from the car itself, apart from [CarBridge.state]; read every two seconds, off the main thread. */
@@ -138,7 +137,6 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
             put("engine", Zorst.status() == Zorst.Status.RUNNING)
             put("cylinders", ENGINES.entries.firstOrNull { it.value == zorst?.engine }?.key ?: ""); put("engineVol", zorst?.volume?.takeIf { it in 0..200 } ?: 0)
             put("profiles", r.profiles?.let { p -> JSONObject().put("names", JSONArray(p.names)).put("first", p.first ?: "").put("note", p.note) } ?: JSONObject.NULL)
-            put("nav", navigation != null)
             put("radioBand", RadioBridgeClient.state.value.band)
             put("radioBridge", RadioBridgeClient.state.value.connected)
             put("media", media(music))

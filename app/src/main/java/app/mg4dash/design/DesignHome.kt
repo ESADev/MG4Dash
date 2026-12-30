@@ -164,10 +164,9 @@ class DesignHome(private val a: AppCompatActivity) {
 
     private fun place(v: JSONObject) {
         if (!v.getBoolean("on")) { auto.hide(); return }
-        val nav = v.optString("app") == "nav"
-        if (!auto.show(if (nav) car.navigation else car.projection, nav, v)) {
+        if (!auto.show(car.projection, v)) {
             server.tell("tap", "split")
-            server.tell("toast", if (nav) "Navigasyon uygulaması pencerede açılamadı." else "Android Auto penceresi açılamadı.")
+            server.tell("toast", "Android Auto penceresi açılamadı.")
         }
     }
 
@@ -244,17 +243,17 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val rect = want ?: return
-        if (w > 0 && h > 0) post { if (want === rect) show(shown, rect.optString("app") == "nav", rect) }
+        if (w > 0 && h > 0) post { if (want === rect) show(shown, rect) }
     }
 
     /** False when another app's screen cannot be shown inside this one. */
-    fun show(target: android.content.ComponentName?, nav: Boolean, v: JSONObject): Boolean {
+    fun show(target: android.content.ComponentName?, v: JSONObject): Boolean {
         removeCallbacks(drop)
         if (app == null || (target != null && target != shown)) {
             app?.let { removeView(it) }
-            app = if (BuildConfig.MOCK && !nav) View(a).apply { setBackgroundColor(Color.rgb(37, 60, 80)) }
+            app = if (BuildConfig.MOCK) View(a).apply { setBackgroundColor(Color.rgb(37, 60, 80)) }
                 else target?.let {
-                    val launch = if (nav) null else Intent(Intent.ACTION_MAIN).putExtra("app.mg4dash.extra.PROJECTION_PANEL", true)
+                    val launch = Intent(Intent.ACTION_MAIN).putExtra("app.mg4dash.extra.PROJECTION_PANEL", true)
                     EmbeddedApp.create(a, it, launch, newSurfaceOnResize = true)
                 }
             shown = target

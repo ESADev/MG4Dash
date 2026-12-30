@@ -127,7 +127,7 @@ $('#ui').innerHTML = `
   ${at(168, 236, 330, 1, `<div class="swap"><div data-only="park charge"><div class="big"><span data-v="range"></span><small>km</small></div></div><div data-only="drive"><div class="big speed"><span data-v="speed"></span><small>km/sa</small></div></div></div>
      <div class="row" style="margin:26px 0 14px;justify-content:space-between"><span data-v="soc"></span><div class="swap end"><span class="soft" data-only="park charge" data-v="avg"></span><span class="soft" data-only="drive" data-v="range2"></span></div></div><div class="bar"><i data-soc></i></div>`)}
   ${at(168, 442, 330, 2, chargeTools)}
-  ${at(1440, 36, 432, 2, `<div class="projection-actions"><button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button><button class="key" data-a="nav" aria-label="Navigasyon">${ic('navigation', 44)}</button></div>`)}
+  ${at(1440, 36, 432, 2, `<button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button>`)}
   ${at(1440, 172, 432, 3, `<div class="player"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}<span class="from" data-from></span></button><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
   ${at(168, 572, 124, 4, profileButton, 'z-index:1')}
   ${at(0, 572, 124, 4, engineButton, 'left:var(--engine);z-index:1')}
@@ -233,7 +233,7 @@ function paintFrequency() {
     <div class="card" style="left:0;right:0;top:624px;border-radius:0;height:96px;display:flex;align-items:center;gap:52px;padding:0 44px 0 56px">${['layout-grid', 'map', 'music', 'phone', 'mic'].map((i) => ic(i, 40)).join('')}<span style="margin-left:auto" class="soft aa-note">Android Auto (temsili)</span></div>
     <canvas id="soup"></canvas>`;
 }
-const APPS = [['smartphone', 'Android Auto', 'split'], ['radio', 'Radyo', 'src:radio'], ['music', 'Müzik', 'music'], ['phone', 'Telefon'], ['camera', '360° kamera'], ['gauge', 'MG4 Control'], ['navigation', 'Navigasyon', 'nav'], ['folder', 'Dosyalar'], ['settings', 'Ayarlar', 'page:settings'], ['square-parking', 'Park yardımı'], ['chart-column', 'Yolculuklar'], ['life-buoy', 'Kılavuz'], ['mic', 'Sesli komut'], ['panels-top-left', 'Orijinal MG ekranı', 'stock']];
+const APPS = [['smartphone', 'Android Auto', 'split'], ['radio', 'Radyo', 'src:radio'], ['music', 'Müzik', 'music'], ['phone', 'Telefon'], ['camera', '360° kamera'], ['gauge', 'MG4 Control'], ['map', 'Navigasyon'], ['folder', 'Dosyalar'], ['settings', 'Ayarlar', 'page:settings'], ['square-parking', 'Park yardımı'], ['chart-column', 'Yolculuklar'], ['life-buoy', 'Kılavuz'], ['mic', 'Sesli komut'], ['panels-top-left', 'Orijinal MG ekranı', 'stock']];
 const appPage = $('#apps');
 appPage.innerHTML = `<header><h2>Uygulamalar</h2>${car ? '<div class="apps-tabs"><button data-a="appTab:pinned" aria-pressed="true">Kısayollar</button><button data-a="appTab:all" aria-pressed="false">Tümü</button></div>' : ''}</header>
   <div class="grid pinned-apps">${APPS.map(([i, t, a], n) => `<button style="--n:${n};--m:${APPS.length - n}" data-a="${a || `none:${t}`}"><span>${ic(i)}</span><span>${t}</span></button>`).join('')}</div>
@@ -559,23 +559,16 @@ const DO = {
     if (p === 'phone') return toast(S.connected ? 'Telefon ekranı bu önizlemede yok' : 'Telefon bağlı değil');
     if (p === 'apps') { S.apps = !S.apps; if (S.page === 'settings') { S.page = 'home'; S.apps = true; } } else { S.apps = false; S.page = p; }
   },
-  nav() {
-    if (!car?.nav) return toast('MG4Dash harita ayarlarından bir navigasyon uygulaması seç.');
-    DO.openPanel('nav');
-  },
   split() {
-    if (S.split) return DO.openPanel(S.panelApp);
-    if (S.connected) DO.openPanel('aa');
+    if (S.split || S.connected) DO.openPanel();
   },
   openAuto() {
     if (!S.connected) return;
-    if (!S.split) DO.openPanel('aa');
-    else if (S.panelApp !== 'aa') { S.panelApp = 'aa'; S.music = false; }
+    if (!S.split) DO.openPanel();
   },
-  openPanel(app) {
+  openPanel() {
     S.apps = S.music = false; S.split = !S.split;
     if (S.split) {
-      S.panelApp = app;
       S.page = 'home'; S.flip = true; T.flip.to(1, 0); T.soup.to(1, 0);
       panel = cap = WIDEST; T.wide.to(WIDEST, reduced ? 0 : 1.15); reveal(1700);
     } else {
@@ -815,7 +808,7 @@ function frame(now) {
   if (car) {
     // Android Auto's own picture lies exactly on its field while nothing moves; otherwise the field here is seen
     const on = S.split && T.soup.to_ === 0 && !T.wide.k && !drag && !push && !pushSoon && !S.stock && wide < 1915, w = on ? Math.round(Math.max(800, 1920 - wide - GAP * Math.min(1, wide / NARROW))) : 0;
-    car.place(on ? { on, app: S.panelApp, x: Math.round(S.flip ? 1920 - wide - GAP * Math.min(1, wide / NARROW) - w : wide + GAP * Math.min(1, wide / NARROW)), w, left: S.flip, round: Math.round(Math.min(32, wide / 4)), day: S.look === 'day', bubble: $('#swap').inert ? '' : panel ? 'swap' : 'panel' } : { on }, () => $('#soup').toDataURL());
+    car.place(on ? { on, x: Math.round(S.flip ? 1920 - wide - GAP * Math.min(1, wide / NARROW) - w : wide + GAP * Math.min(1, wide / NARROW)), w, left: S.flip, round: Math.round(Math.min(32, wide / 4)), day: S.look === 'day', bubble: $('#swap').inert ? '' : panel ? 'swap' : 'panel' } : { on }, () => $('#soup').toDataURL());
   }
   if (S.music) {
     const s = current(), n = S.look === 'night', ground = n ? [14, 14, 14] : [230, 230, 230], tone = [0, 0.3, 0.42, 0.5, 0.34], from = [2, 3, 3, 2, 4];
@@ -935,9 +928,8 @@ if (car) {
       if (on !== S.connected) {
         S.connected = on;
         if (on) {
-          if (S.split && S.panelApp !== 'aa') { S.panelApp = 'aa'; S.music = false; }
-          else if (!S.split) { S.sheet = S.stock = false; DO.openPanel('aa'); }
-        } else if (S.split && S.panelApp === 'aa') DO.split();
+          if (!S.split) { S.sheet = S.stock = false; DO.openPanel(); }
+        } else if (S.split) DO.split();
       }
       showConnection();
     },
@@ -947,7 +939,7 @@ if (car) {
     async welcome() {
       S.profile = 1;
       if (!reduced) await welcome();
-      if (S.connected && !S.split) DO.openPanel('aa');
+      if (S.connected && !S.split) DO.openPanel();
       paint();
     },
     tap(name) { DO[name]?.(); paint(); },
