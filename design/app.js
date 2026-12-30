@@ -17,14 +17,17 @@ const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:$
 const savedOutsideAt = Number(localStorage.getItem('outsideAt') ?? 5);
 const outsideC = () => car ? car.outsideC : 9;
 const outsidePrefix = '<span class="outside-prefix"><span data-v="outsideC"></span><span aria-hidden="true">–</span></span>';
-const S = { page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', power: 'Normal', steer: 'Normal', pedal: 'Normal', sheet: false, regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
+const S = { theme: 'Otomatik', page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', power: 'Normal', steer: 'Normal', pedal: 'Normal', sheet: false, regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
   stations: 'fav', tracks: 'all', current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: true, sound: localStorage.getItem('sound') !== 'off',
   heatAt: clamp(Number(localStorage.getItem('heatAt')) || 35, 5, 100), outsideAt: clamp(Number.isFinite(savedOutsideAt) ? savedOutsideAt : 5, -20, 20), moving: false, fast: false, fastAt: clamp(Number(localStorage.getItem('fastAt')) || 100, 20, 150), scene: true,
   ac: true, oto: true, air: 1, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, sis: false, yuz: true, ayak: false, cam: false,
   engine: false, engineKey: localStorage.getItem('engineKey') !== 'off', cylinders: '4 silindir', engineVol: 100, profileKey: localStorage.getItem('profileKey') !== 'off', profile: 1, profileTab: '0' };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A reload keeps the choice made in the form below the screen
-const chosenLook = () => $('[name=look]:checked').value, setLook = (v) => { S.look = root.dataset.look = v; };
+// The theme follows the headlights (in the preview: the switch below the screen) unless one is chosen in the settings
+const THEMES = { 'Açık': 'day', 'Koyu': 'night', 'Otomatik': null };
+let theme = localStorage.getItem('theme'); if (!(theme in THEMES)) theme = 'Otomatik';
+const chosenLook = () => THEMES[theme] ?? $('[name=look]:checked').value, setLook = (v) => { S.look = root.dataset.look = v; };
 setLook(chosenLook());
 let rate = 1;
 /** A small movement on one element; `scale`, `rotate` and `translate` leave its own transform alone. */
@@ -174,7 +177,7 @@ $('#ui').innerHTML = `
   ${at(1100, 48, 772, 0, '<h2>Sürüş ekranı ayarları</h2>')}
   ${at(1100, 140, 772, 1, `<div class="energy-row">${key('scene', 'car', 'Sürüş animasyonu')}${key('sound', 'volume-2', 'Tuş sesi')}</div>`)}
   ${at(1100, 256, 772, 2, `<div class="energy-row">${key('profileKey', 'user', 'Profil düğmesi')}${key('engineKey', 'engine', 'Motor sesi düğmesi')}</div>`)}
-  ${at(1100, 372, 772, 2, `${slide('fastAt', 'gauge', 'Hızlı sahneye geçiş', 20, 150, 5)}`)}
+  ${at(1100, 372, 772, 2, `<div class="energy-row">${slide('fastAt', 'gauge', 'Hızlı sahne', 20, 150, 5)}${seg('theme', Object.keys(THEMES))}</div>`)}
   ${at(1100, 478, 772, 3, `<div class="energy-row">${slide('heatAt', 'thermometer', 'Batarya ısıtma eşiği', 5, 100, 1)}${slide('outsideAt', 'thermometer-snowflake', 'Dış sıcaklık eşiği', -20, 20, 1)}</div>`)}
   ${at(1100, 584, 772, 3, `<div class="energy-row three"><button class="key" data-a="profileSheet" aria-expanded="false">${ic('user')}Profiller</button><button class="key" data-a="none:Tüm uygulamalar">${ic('layout-grid')}Uygulamalar</button><button class="key" data-a="none:MG4Dash ayarları">${ic('settings')}MG4Dash</button></div>`)}
   ${at(1100, 36, 772, 0, profileSheet(), 'z-index:2')}
@@ -599,6 +602,7 @@ const DO = {
     S.flip = !S.flip;
     T.flip.to(S.flip ? 1 : 0, reduced ? 0 : 0.32);
   },
+  theme(name) { theme = S.theme = name; localStorage.setItem('theme', name); followLook(); },
   temp(d, b) { S.temp = clamp(S.temp + Number(d), 16, 28); bump($('.i', b), [{ scale: 1 }, { scale: 1.35 }, { scale: 1 }], 380); },
   play() { S.play = !S.play; },
   skip(d, b) {
@@ -914,6 +918,7 @@ setInterval(paint, 500);
 
 // The interface starts hidden: at the first opening nothing may show before the clip
 const opening = !reduced && !new URLSearchParams(location.search).has('still');
+S.theme = theme;
 followLook();
 if (!opening) { player.first(); screen.classList.remove('welcome'); }
 showConnection(); paintAir(); mood(); fit(); paint(); setGoal(0); $('#speedv').textContent = 0;

@@ -459,3 +459,5 @@ h2{margin:0;font-size:32px;font-weight:600}
 .outside-prefix{color:var(--soft);font-size:.88em;font-weight:500}
 #screen:not([data-cold-outside]) .outside-prefix{display:none}
 .slide-heatAt,.slide-outsideAt{font-size:24px}
+/* Theme: three in the space beside a slider */
+#screen [data-seg=theme]{--count:3;gap:0;padding:0}#screen [data-seg=theme] button{min-width:0;font-size:24px}#screen [data-seg=theme]>i{height:100px}
