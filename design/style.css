@@ -426,7 +426,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 [data-app] [aria-pressed=true] .waves path{opacity:1}
 [data-app],[data-app] body{margin:0;overflow:hidden;background:#000}[data-app] #screen{transform-origin:0 0}
 
-.auto-wait,#ghost{position:absolute;inset:0;background:#0c111b;pointer-events:none}
+.auto-wait,#ghost{position:absolute;inset:0;background:#111111;pointer-events:none}
 :root:not([data-app]) .auto-wait{display:none}
 .key.battery-heat{transition:opacity .18s,translate .18s}
 .key.battery-heat[data-cold-charge]{color:var(--wash-ink)!important}
@@ -449,3 +449,9 @@ h2{margin:0;font-size:34px;font-weight:600}
 [data-app] #apps{clip-path:none;transition:opacity .16s,visibility 0s .16s}
 [data-app] #screen[data-apps] #apps{clip-path:none;transition:opacity .16s}
 [data-app] #screen[data-apps] #apps .grid button{transition:none}
+
+.home-bar-label{margin:26px 0 14px;justify-content:flex-end}
+.battery-bar-label,.outside-prefix{display:inline-flex;align-items:baseline;gap:8px;white-space:nowrap}
+.outside-prefix{color:var(--soft);font-size:.88em;font-weight:500}
+#screen:not([data-cold-outside]) .outside-prefix{display:none}
+.slide-heatAt,.slide-outsideAt{font-size:21px}
