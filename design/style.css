@@ -16,6 +16,7 @@
 #stage{isolation:isolate}
 #live{isolation:isolate;overflow:hidden}
 #live>*{position:absolute;left:0;top:0;width:1920px;height:720px;transform-origin:0 0;will-change:transform,opacity}
+#live[data-pixel-media]>.picture{image-rendering:pixelated}
 #live>.ground{left:-7680px;top:-2160px;width:17280px;height:5040px;transform-origin:7680px 2160px}
 #fx{pointer-events:none}
 .i{width:36px;height:36px;display:block;flex:none;background:currentColor;mask:var(--i) center/contain no-repeat;-webkit-mask:var(--i) center/contain no-repeat}

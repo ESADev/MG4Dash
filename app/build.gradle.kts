@@ -148,7 +148,7 @@ tasks.configureEach {
 val carDesignMedia = layout.buildDirectory.dir("generated/car-design-media")
 val encodeDesignMedia by tasks.registering(Exec::class) {
     val source = rootProject.file("design/media")
-    val clips = fileTree(source) { include("*.mp4") }
+    val clips = fileTree(source) { include("*.mp4", "*.webp") }
     val encoder = rootProject.file("design/encode-car-media.mjs")
     inputs.files(clips).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(encoder)
@@ -162,7 +162,7 @@ val packDesign by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("generated/design/design"))
     from(design) {
         include("index.html", "app.js", "car.js", "player.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css")
-        include("media/*.webp", "media/anchors.json")
+        include("media/anchors.json")
     }
     from(carDesignMedia) {
         into("media")
