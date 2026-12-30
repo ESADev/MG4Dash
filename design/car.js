@@ -57,7 +57,7 @@ function create() {
           if (held[k] > now && m[k] !== S[k]) continue;
           held[k] = 0; S[k] = known[k] = m[k];
         }
-        for (const k of ['out', 'inside', 'range', 'avg', 'kw', 'minutes', 'tyres', 'aux', 'history', 'historyAvg', 'bt', 'profiles', 'radioBand', 'radioBridge']) self[k] = m[k] ?? null;
+        for (const k of ['outsideC', 'socKnown', 'out', 'inside', 'range', 'avg', 'kw', 'minutes', 'tyres', 'aux', 'history', 'historyAvg', 'bt', 'profiles', 'radioBand', 'radioBridge']) self[k] = m[k] ?? null;
         S.soc = m.soc ?? 0;
         ui.night(m.night); ui.car(m.car); ui.speed(m.speed ?? 0); ui.connected(m.aa);
         started = true; media(m.media); ui.pressures(); ui.history(); ui.paint();
@@ -66,16 +66,15 @@ function create() {
       events.addEventListener('state', (e) => state(JSON.parse(e.data)));
       events.addEventListener('toast', (e) => ui.toast(e.data));
       events.addEventListener('apps', (e) => ui.apps(JSON.parse(e.data)));
-      events.addEventListener('ready', (e) => { if (e.data === self.aaRect) post({ do: 'waiting', value: { key: e.data, picture: self.waiting() } }); });
       events.addEventListener('auto', (e) => { self.autoShown = e.data === self.aaRect; });
       events.addEventListener('home', () => ui.home());
       events.addEventListener('welcome', () => ui.welcome());
       events.addEventListener('tap', (e) => ui.tap(e.data));
     },
-    /** Where Android Auto's own picture belongs, for the app that lays it there. waiting: the drifting colours, asked for when that picture is there. */
-    place(rect, waiting) {
+    /** Where Android Auto's own picture belongs, for the app that lays it there. */
+    place(rect) {
       const text = JSON.stringify(rect); if (text === self.aaRect) return;
-      self.aaRect = text; self.autoShown = false; self.waiting = waiting; post({ do: 'place', value: { ...rect, key: text } });
+      self.aaRect = text; self.autoShown = false; post({ do: 'place', value: { ...rect, key: text } });
     },
   };
   return self;

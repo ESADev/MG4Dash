@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -143,7 +142,6 @@ class DesignHome(private val a: AppCompatActivity) {
             m.optJSONObject("set")?.let { car.set(it, a.lifecycleScope); return }
             when (m.optString("do")) {
                 "place" -> place(m.getJSONObject("value"))
-                "waiting" -> m.getJSONObject("value").let { auto.uncover(it.getString("key"), it.getString("picture")) }
                 "log" -> Log.i(TAG, "clip ${m.getString("value").take(200)}")
                 "play" -> car.play(m.getBoolean("value"))
                 "skip" -> car.skip(m.getInt("value"))
@@ -221,11 +219,7 @@ class DesignHome(private val a: AppCompatActivity) {
     }
 }
 
-/**
- * Android Auto's own picture on the page's field. Until that picture is really drawn at its new size it waits out of
- * sight, and the page shows its drifting colours: [tell] says "ready", the page answers with the colours of that moment
- * ([uncover]), which give way to the picture, and "auto" lets the page stop drawing them.
- */
+/** Holds the projection surface off-screen until it has drawn at the requested size. */
 @SuppressLint("ViewConstructor")
 private class AutoField(private val a: AppCompatActivity, private val phone: () -> Boolean, private val tell: (String, String) -> Unit, private val swap: () -> Unit) : FrameLayout(a) {
     private var app: View? = null
@@ -253,7 +247,10 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
             app?.let { removeView(it) }
             app = if (BuildConfig.MOCK) View(a).apply { setBackgroundColor(Color.rgb(37, 60, 80)) }
                 else target?.let {
-                    val launch = Intent(Intent.ACTION_MAIN).putExtra("app.mg4dash.extra.PROJECTION_PANEL", true)
+                    val launch = Intent(Intent.ACTION_MAIN)
+                        .putExtra("app.mg4dash.extra.PROJECTION_PANEL", true)
+                        .putExtra("app.mg4dash.extra.PROJECTION_PANEL_FULL_WIDTH", width)
+                        .putExtra("app.mg4dash.extra.PROJECTION_PANEL_FULL_HEIGHT", height)
                     EmbeddedApp.create(a, it, launch, newSurfaceOnResize = true)
                 }
             shown = target
@@ -268,7 +265,7 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         val now = app!!.layoutParams as? LayoutParams
         val moved = now == null || now.width != p.width || now.height != p.height || now.leftMargin != p.leftMargin
         if (moved) app!!.layoutParams = p
-        if (open && !moved) { draw(""); tell("auto", v.getString("key")); return true }
+        if (open && !moved) { draw(); tell("auto", v.getString("key")); return true }
         open = false; over.hide(); place(app!!, false)
         removeCallbacks(look); postDelayed(look, FIRST_LOOK_MS)
         return true
@@ -277,18 +274,19 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
     private fun scale(): Float = minOf(width / 1920f, height / 720f)
 
     private fun bounds(v: JSONObject): android.graphics.Rect {
+        if (v.getInt("w") == 1920) return android.graphics.Rect(0, 0, width, height)
         val k = scale()
         val x = v.getInt("x")
         return android.graphics.Rect((x * k).toInt(), 0, ((x + v.getInt("w")) * k).toInt(), (720 * k).toInt())
     }
 
-    private fun draw(waiting: String) {
+    private fun draw() {
         val v = want ?: return
         val k = scale()
         // The embedded full-screen Activity receives touches before Gecko. Keep the restore
         // control in the native overlay so it can bring the launcher back over that Activity.
         val button = if (v.getInt("w") == 1920) "panel" else v.optString("bubble")
-        over.show(RectF(bounds(v)), v.getBoolean("left"), v.getInt("round") * k, v.getBoolean("day"), button, k, waiting)
+        over.show(RectF(bounds(v)), v.getBoolean("left"), v.getInt("round") * k, v.getBoolean("day"), button, k)
     }
 
     /** Is there a picture yet? A surface without one gives nothing back, or one plain colour. */
@@ -296,7 +294,7 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         val v = want ?: return
         if (open) return
         val surface = (app as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<SurfaceView>().firstOrNull() }
-        if (surface == null && BuildConfig.MOCK) { tell("ready", v.getString("key")); return }
+        if (surface == null && BuildConfig.MOCK) { uncover(v.getString("key")); return }
         val again = { removeCallbacks(look); postDelayed(look, NEXT_LOOK_MS); Unit }
         if (surface == null || !surface.holder.surface.isValid || copyInFlight) { again(); return }
         val callbackHandler = handler ?: return
@@ -306,7 +304,7 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
                 copyInFlight = false
                 if (want !== v || open) return@request
                 // The phone lays its screen out for the new size a moment after the first picture
-                if (result == android.view.PixelCopy.SUCCESS && drawn()) postDelayed({ if (want === v && !open) tell("ready", v.getString("key")) }, SETTLE_MS) else again()
+                if (result == android.view.PixelCopy.SUCCESS && drawn()) postDelayed({ if (want === v && !open) uncover(v.getString("key")) }, SETTLE_MS) else again()
             }, callbackHandler)
         } catch (_: IllegalArgumentException) { copyInFlight = false; again() }
     }
@@ -317,12 +315,12 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         return high - low > 24
     }
 
-    fun uncover(key: String, picture: String) {
+    private fun uncover(key: String) {
         val v = want ?: return
         if (open || v.getString("key") != key) return
         open = true
-        draw(picture); app?.let { place(it, true) }
-        postDelayed({ if (open && want?.getString("key") == key) tell("auto", key) }, 150)
+        draw(); app?.let { place(it, true) }
+        tell("auto", key)
     }
 
     /** Its surface goes out of sight but stays: the app inside keeps running at its size. */
@@ -339,17 +337,13 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
     }
 
     private inner class Over(c: Context) : View(c) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val field = RectF(); private var left = false; private var round = 0f; private var day = false; private var bubble = ""; private var k = 1f
-        private var picture: Bitmap? = null; private var fade = 0f; private var on = false
+        private var on = false
+        private var pressed = false
         private val corners = Path(); private val button = RectF()
 
-        fun show(r: RectF, left: Boolean, round: Float, day: Boolean, bubble: String, k: Float, waiting: String) {
-            // The drifting colours the page showed go on here and give way to the picture
-            if (!on) {
-                picture = try { android.util.Base64.decode(waiting.substringAfter(',', ""), 0).let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (_: Exception) { null }
-                android.animation.ValueAnimator.ofFloat(1f, 0f).apply { duration = 700; addUpdateListener { fade = it.animatedValue as Float; invalidate() } }.start()
-            }
+        fun show(r: RectF, left: Boolean, round: Float, day: Boolean, bubble: String, k: Float) {
             on = true; field.set(r); this.left = left; this.round = round; this.day = day; this.bubble = bubble; this.k = k
             val inner = if (left) r.right else r.left; val way = if (left) -1 else 1
             corners.reset()
@@ -359,40 +353,54 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
                 corners.cubicTo(inner + way * round * 0.448f, y, inner, y + down * round * 0.448f, inner, y + down * round); corners.close()
             }
             val middle = if (left) r.right + 12 * k else r.left - 12 * k; val x = (middle - 50 * k).coerceIn(12 * k, 1808 * k)
-            button.set(x, 310 * k, x + 100 * k, 410 * k)
+            if (bubble == "panel") {
+                button.set(r.right - 88 * k, r.centerY() - 44 * k, r.right, r.centerY() + 44 * k)
+            } else {
+                button.set(x, 310 * k, x + 100 * k, 410 * k)
+            }
             invalidate()
         }
 
-        fun hide() { on = false; bubble = ""; invalidate() }
+        fun hide() { on = false; pressed = false; bubble = ""; invalidate() }
 
         override fun onDraw(c: Canvas) {
             if (!on) return
             paint.style = Paint.Style.FILL
-            if (fade > 0f) picture?.let { paint.alpha = (fade * 255).toInt(); c.save(); c.clipRect(field); c.drawBitmap(it, null, RectF(field.left - 60 * k, -60 * k, field.right + 60 * k, 780 * k), paint); c.restore() }
             paint.color = if (day) 0xFFE3E3E3.toInt() else 0xFF101010.toInt()
             c.drawPath(corners, paint)
             if (bubble.isEmpty()) return
-            paint.color = if (day) 0xFF171717.toInt() else 0xFFF1F1F1.toInt()
-            c.drawOval(button, paint)
-            paint.color = if (day) 0xFFF7F7F7.toInt() else 0xFF171717.toInt()
+            val restore = bubble == "panel"
+            paint.color = if (restore) 0x99252B33.toInt() else if (day) 0xFF171717.toInt() else 0xFFF1F1F1.toInt()
+            c.drawCircle(button.centerX(), button.centerY(), (if (restore) 26 else 50) * k, paint)
+            paint.color = if (!restore && !day) 0xFF171717.toInt() else 0xEEF7F7F7.toInt()
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.strokeCap = Paint.Cap.ROUND; paint.strokeJoin = Paint.Join.ROUND
-            c.save(); c.translate(button.centerX() - 20 * k, button.centerY() - 20 * k); c.scale(40 * k / 24, 40 * k / 24)
+            val icon = (if (restore) 28 else 40) * k
+            c.save(); c.translate(button.centerX() - icon / 2, button.centerY() - icon / 2); c.scale(icon / 24, icon / 24)
             c.drawPath(if (bubble == "swap") SWAP else PANEL, paint)
             c.restore()
         }
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
-            if (!on || bubble.isEmpty() || !button.contains(e.x, e.y)) return false
-            if (e.actionMasked == MotionEvent.ACTION_UP) swap()
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                pressed = on && bubble.isNotEmpty() && button.contains(e.x, e.y)
+                return pressed
+            }
+            if (!pressed) return false
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                pressed = false
+                if (button.contains(e.x, e.y)) swap()
+            } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                pressed = false
+            }
             return true
         }
     }
 
     private companion object {
-        const val FIRST_LOOK_MS = 250L
+        const val FIRST_LOOK_MS = 120L
         const val NEXT_LOOK_MS = 150L
-        const val SETTLE_MS = 450L
+        const val SETTLE_MS = 230L
         // Lucide's arrow-left-right and columns-2, as on the page
         val SWAP: Path = androidx.core.graphics.PathParser.createPathFromPathData("M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4")
         val PANEL: Path = androidx.core.graphics.PathParser.createPathFromPathData("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 3v18")

@@ -208,7 +208,7 @@ h2{margin:0;font-size:34px;font-weight:600}
 .from{align-self:flex-start;color:var(--soft)}
 #music{position:absolute;left:120px;top:0;width:1800px;height:720px;overflow:hidden;container:music/inline-size;visibility:hidden;clip-path:inset(0 0 100% 0);background:var(--ground);transition:clip-path .45s cubic-bezier(.5,0,.3,1),visibility 0s .45s}
 [data-music] #music{visibility:visible;clip-path:inset(0);transition:clip-path .7s cubic-bezier(.3,0,.1,1)}
-#aura{position:absolute;left:-60px;top:-60px;width:calc(100% + 120px);height:840px;filter:blur(20px)}
+#aura{position:absolute;left:-60px;top:-60px;width:calc(100% + 120px);height:840px;background:radial-gradient(ellipse at 35% 25%,var(--fill2),var(--ground) 65%)}
 /* Beside Android Auto the colours go on under the divider and behind its rounded corners */
 [data-split] #music{overflow:visible;clip-path:inset(0 -60px 100%)}[data-split][data-music] #music{clip-path:inset(0 -60px)}
 [data-split] #aura{left:-120px;width:calc(100% + 240px)}
@@ -298,11 +298,10 @@ h2{margin:0;font-size:34px;font-weight:600}
 #side{position:absolute;left:0;top:0;height:720px;container-type:inline-size;visibility:hidden;pointer-events:none;transition:visibility 0s .3s}
 #side>*{--pad:24px;position:absolute;opacity:0;transform:translate3d(-40px,0,0);transition:opacity .2s,transform .3s ease-in}
 #screen[data-split] #side{visibility:visible;pointer-events:auto;transition:none}
-#screen[data-split] #side>*{opacity:1;transform:none;transition:opacity .45s calc(.45s + var(--n,0)*60ms),transform .8s var(--out) calc(.45s + var(--n,0)*60ms)}
+#screen[data-split] #side>*{opacity:1;transform:none;transition:opacity .18s,transform .24s var(--out)}
 [data-music] #side>*{opacity:0!important;transition:opacity .2s!important}
 #screen[data-split] #rail{transform:translate3d(-130px,0,0);opacity:0;visibility:hidden}
 #side .side-clock{left:var(--pad);top:40px;font-size:52px}
-#side .close-aa{right:var(--pad);top:16px}
 #side .plug-info{left:var(--pad);top:16px;width:min(256px,100% - 2 * var(--pad) - 116px);font-size:21px}
 .plug-info .row{justify-content:space-between;align-items:baseline}
 .plug-info b{font-size:34px;font-weight:600}
@@ -378,10 +377,9 @@ h2{margin:0;font-size:34px;font-weight:600}
 #auto{container-type:inline-size;position:absolute;left:0;top:0;height:720px;overflow:hidden;visibility:hidden;background:var(--ground);will-change:transform}
 #auto svg.map{position:absolute;inset:0;width:100%;height:720px}
 #auto .card{position:absolute;border-radius:28px;background:var(--fill)}
-#soup,#ghost canvas{position:absolute;left:-60px;top:-60px;width:calc(100% + 120px);height:840px;filter:blur(18px);pointer-events:none}
 @container (width < 900px){.aa-note{display:none}}
 #grip{position:absolute;left:0;top:220px;width:80px;min-width:80px!important;height:280px;touch-action:none!important;cursor:ew-resize!important;visibility:hidden}
-#grip i{position:absolute;left:36px;top:80px;width:8px;height:120px;border-radius:4px;background:var(--ink);opacity:.55;transition:scale .4s var(--out),opacity .3s}
+#grip i{position:absolute;left:36px;top:80px;width:8px;height:120px;border-radius:4px;background:#53565b;opacity:.75;transition:scale .4s var(--out),opacity .3s}
 [data-drag] #grip i{scale:1.5 1.25;opacity:1}
 
 #swap{position:absolute;top:310px;width:100px;height:100px;border-radius:50%;background:var(--on)!important;color:var(--on-ink)!important;display:grid;place-items:center;box-shadow:0 10px 34px #0007;transition:transform .45s cubic-bezier(.3,1.5,.5,1),opacity .2s}
@@ -422,9 +420,32 @@ h2{margin:0;font-size:34px;font-weight:600}
 /* A real cover or station logo in place of the drawn one */
 .cover.art{background-size:cover;background-position:center}.cover.art:after{display:none}
 /* In the car the app lays Android Auto's own picture on this field */
-[data-app] #auto>:not(#soup),[data-app] #shell,[data-app] #ruler{display:none!important}
+[data-app] #auto>:not(.auto-wait),[data-app] #shell,[data-app] #ruler{display:none!important}
 /* The car's computer draws the whole screen again for each change: nothing there moves without end or is blurred */
-[data-app] :is(#soup,#ghost canvas,#aura){filter:none}
 [data-app] :is(.waves path,.flow u,.bar>i,.eq i){animation:none!important}
 [data-app] [aria-pressed=true] .waves path{opacity:1}
 [data-app],[data-app] body{margin:0;overflow:hidden;background:#000}[data-app] #screen{transform-origin:0 0}
+
+.auto-wait,#ghost{position:absolute;inset:0;background:#0c111b;pointer-events:none}
+:root:not([data-app]) .auto-wait{display:none}
+.key.battery-heat{transition:opacity .18s,translate .18s}
+.key.battery-heat[data-cold-charge]{color:var(--wash-ink)!important}
+.key.battery-heat[data-warning]{color:var(--wash-ink)!important}
+.battery-heat .heat-warning,.battery-heat[data-warning] .i:not(.heat-warning){display:none}
+.battery-heat[data-warning] .heat-warning{display:inline-block}
+.key.battery-heat[inert]{opacity:0;translate:0 8px;pointer-events:none}
+#side .side-battery-heat{left:var(--pad);top:192px}
+#side .side-battery-heat .key{min-height:76px;padding:0 14px;font-size:21px}
+[data-app] #screen{transition:none}
+[data-app] .aa-face:last-child{transition:opacity .18s;clip-path:none}
+[data-app] #screen[data-offline] .aa-face:last-child{opacity:0;clip-path:none}
+
+#screen:not([data-speed]) .drive-range{display:none}
+[data-plugged] .page[data-page=home] .battery-heat{translate:356px 0}
+[data-plugged] .page[data-page=home] .battery-heat[inert]{translate:356px 8px}
+
+[data-app] .key:before,[data-app] .key[aria-pressed=true]:before{clip-path:none;transition:opacity .15s}
+[data-app] #shade i:nth-child(-n+3){transition:none}
+[data-app] #apps{clip-path:none;transition:opacity .16s,visibility 0s .16s}
+[data-app] #screen[data-apps] #apps{clip-path:none;transition:opacity .16s}
+[data-app] #screen[data-apps] #apps .grid button{transition:none}
