@@ -321,6 +321,8 @@
     <string name="st_home_desc">„SAIC-Startbildschirm ersetzen“ macht MG4Dash zum Startbildschirm. Nichts wird deinstalliert oder gelöscht: Der Original-Startbildschirm wird nur als Startbildschirm abgeschaltet, alles andere im Auto funktioniert wie bisher (Kamera, Radio, Audioquellen, Systemleiste). Der Wartungsmodus schaltet ihn mit einem Tippen wieder ein, z. B. vor einem Werkstattbesuch.</string>
     <string name="st_design_home">Neuer Startbildschirm</string>
     <string name="st_design_home_desc">Aus: Der eigene Startbildschirm von MG4Dash kommt zurück.</string>
+    <string name="st_design_auto_open">Android Auto automatisch öffnen</string>
+    <string name="st_design_auto_open_desc">Auf dem neuen Startbildschirm das Android-Auto-Fenster öffnen, sobald ein Telefon verbunden wird oder beim Start bereits verbunden ist.</string>
     <string name="st_replace">SAIC-Startbildschirm ersetzen</string>
     <string name="st_valet">Wartungsmodus</string>
     <string name="st_rescue_note">Sicherheitsnetz: startet MG4Dash nicht mehr oder stürzt mehrmals hintereinander ab, repariert MG4Dash Rescue es beim nächsten Start oder stellt den SAIC-Startbildschirm wieder her.</string>

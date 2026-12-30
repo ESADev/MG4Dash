@@ -112,6 +112,8 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
             put("night", night)
             put("car", if (plugged) "charge" else if (r.park?.not() ?: (speed > 3f) || speed > 5f) "drive" else "park")
             put("speed", speed.roundToInt()); put("aa", r.phone); put("bt", r.bt)
+            put("aaAutoOpen", prefs.designAutoOpen && (BuildConfig.MOCK || projection == Apps.ANDROID_AUTO))
+            put("aaLayout", prefs.designAutoLayout?.let { runCatching { JSONObject(it) }.getOrNull() })
             val soc = app.mg4dash.system.TrueSocStore.shown(s) ?: s.batteryPercent?.toFloat()
             put("soc", (soc ?: 0f).toDouble())
             put("socKnown", soc != null)

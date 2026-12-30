@@ -321,6 +321,8 @@
     <string name="st_home_desc">“Replace SAIC home” makes MG4Dash the home screen. Nothing is uninstalled or deleted: the original home screen is only switched off as the home screen, and the rest of the car keeps working as before (camera, radio, audio sources, system bar). Maintenance mode switches it back on in one tap, for example before a dealer visit.</string>
     <string name="st_design_home">New home screen</string>
     <string name="st_design_home_desc">Off: MG4Dash\'s own home screen comes back.</string>
+    <string name="st_design_auto_open">Open Android Auto automatically</string>
+    <string name="st_design_auto_open_desc">On the new home screen, open the Android Auto panel when a phone connects or is already connected at startup.</string>
     <string name="st_replace">Replace SAIC home</string>
     <string name="st_valet">Maintenance mode</string>
     <string name="st_rescue_note">Safety net: if MG4Dash no longer starts or crashes several times in a row, MG4Dash Rescue repairs it at the next start, or puts the stock SAIC home back.</string>

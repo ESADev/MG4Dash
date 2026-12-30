@@ -6,11 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -54,7 +56,7 @@ class DesignHome(private val a: AppCompatActivity) {
     private val web = GeckoView(a)
     private lateinit var server: DesignServer
     private val car = DesignCar(a, { server.tell("toast", it) }) { server.tell("state", it) }
-    private val auto = AutoField(a, { car.projection != null }, { event, key -> server.tell(event, key) }) { server.tell("tap", "divider") }
+    private val auto = AutoField(a, { car.projection != null }, { event, key -> server.tell(event, key) }, web::capturePixels) { server.tell("tap", "divider") }
     private var session: GeckoSession? = null
     private var alive = false
     private var failures = 0
@@ -69,7 +71,11 @@ class DesignHome(private val a: AppCompatActivity) {
     }
     private val link = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
-            car.linkConnected = i?.getBooleanExtra("connected", false) == true
+            val connected = i?.getBooleanExtra("connected", false) == true
+            val previous = car.linkConnected
+            car.linkConnected = connected
+            if (!connected && previous == true) auto.sessionLost()
+            if (connected && previous == false) server.tell("aaReset", "")
         }
     }
 
@@ -142,6 +148,14 @@ class DesignHome(private val a: AppCompatActivity) {
             m.optJSONObject("set")?.let { car.set(it, a.lifecycleScope); return }
             when (m.optString("do")) {
                 "place" -> place(m.getJSONObject("value"))
+                "aaLayout" -> {
+                    val layout = m.getJSONObject("value")
+                    val width = layout.getInt("width")
+                    val splitWidth = layout.getInt("splitWidth")
+                    require(width in 0..1920 && splitWidth in 1..1920)
+                    val left = layout.getBoolean("left")
+                    Prefs(a).designAutoLayout = JSONObject().put("width", width).put("splitWidth", splitWidth).put("left", left).toString()
+                }
                 "log" -> Log.i(TAG, "clip ${m.getString("value").take(200)}")
                 "play" -> car.play(m.getBoolean("value"))
                 "skip" -> car.skip(m.getInt("value"))
@@ -184,6 +198,7 @@ class DesignHome(private val a: AppCompatActivity) {
 
     fun destroy() {
         main.removeCallbacksAndMessages(null)
+        auto.hide()
         car.destroy()
         try { a.unregisterReceiver(screen) } catch (_: Exception) {}
         a.unregisterReceiver(link)
@@ -221,9 +236,16 @@ class DesignHome(private val a: AppCompatActivity) {
 
 /** Holds the projection surface off-screen until it has drawn at the requested size. */
 @SuppressLint("ViewConstructor")
-private class AutoField(private val a: AppCompatActivity, private val phone: () -> Boolean, private val tell: (String, String) -> Unit, private val swap: () -> Unit) : FrameLayout(a) {
+private class AutoField(
+    private val a: AppCompatActivity,
+    private val phone: () -> Boolean,
+    private val tell: (String, String) -> Unit,
+    private val captureBackdrop: () -> GeckoResult<Bitmap>,
+    private val swap: () -> Unit,
+) : FrameLayout(a) {
     private var app: View? = null
     private var shown: android.content.ComponentName? = null
+    private var sessionEnded = false
     private val over = Over(a)
     private val drop = Runnable { app?.let { removeView(it) }; app = null; shown = null }
     private var want: JSONObject? = null
@@ -244,15 +266,18 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
     /** False when another app's screen cannot be shown inside this one. */
     fun show(target: android.content.ComponentName?, v: JSONObject): Boolean {
         removeCallbacks(drop)
-        if (app == null || (target != null && target != shown)) {
+        if (app == null || sessionEnded || (target != null && target != shown)) {
             app?.let { removeView(it) }
+            sessionEnded = false
             app = if (BuildConfig.MOCK) View(a).apply { setBackgroundColor(Color.rgb(37, 60, 80)) }
                 else target?.let {
                     val launch = Intent(Intent.ACTION_MAIN)
                         .putExtra("app.mg4dash.extra.PROJECTION_PANEL", true)
                         .putExtra("app.mg4dash.extra.PROJECTION_PANEL_FULL_WIDTH", width)
                         .putExtra("app.mg4dash.extra.PROJECTION_PANEL_FULL_HEIGHT", height)
-                    EmbeddedApp.create(a, it, launch, newSurfaceOnResize = true)
+                    // Leave the projection display's surface attached while its viewport changes.
+                    // Recreating it drops the video sink even when only the side of the panel changes.
+                    EmbeddedApp.create(a, it, launch)
                 }
             shown = target
             val view = app ?: return false
@@ -288,7 +313,7 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         // The embedded full-screen Activity receives touches before Gecko. Keep the restore
         // control in the native overlay so it can bring the launcher back over that Activity.
         val button = if (v.getInt("w") == 1920) "panel" else v.optString("bubble")
-        over.show(RectF(bounds(v)), v.getBoolean("left"), v.getInt("round") * k, v.getBoolean("day"), button, k)
+        over.show(RectF(bounds(v)), v.getBoolean("left"), v.getInt("round") * k, v.getBoolean("day"), v.optString("backdrop"), button, k)
     }
 
     /** Is there a picture yet? A surface without one gives nothing back, or one plain colour. */
@@ -330,23 +355,57 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         want = null; open = false; removeCallbacks(look)
         over.hide()
         app?.let { place(it, false) }
-        if (shown?.packageName == Apps.ANDROID_AUTO.packageName && !phone()) { removeCallbacks(drop); postDelayed(drop, 3_000) }
+        if (shown?.packageName == Apps.ANDROID_AUTO.packageName && (sessionEnded || !phone())) {
+            removeCallbacks(drop)
+            postDelayed(drop, 3_000)
+        }
+    }
+
+    fun sessionLost() {
+        if (shown?.packageName != Apps.ANDROID_AUTO.packageName) return
+        // Link finishes its projection Activity on disconnect, even if we already put it away.
+        sessionEnded = true
+        hide()
     }
 
     private fun place(v: View, on: Boolean) {
-        v.translationX = if (on) 0f else EmbeddedApp.AWAY_PX
+        val x = if (on) 0f else EmbeddedApp.AWAY_PX
+        val moved = v.translationX != x
+        v.translationX = x
         EmbeddedApp.surfaceShown(v, on)
+        if (moved && !BuildConfig.MOCK) EmbeddedApp.updateTouchLocation(v)
     }
 
     private inner class Over(c: Context) : View(c) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val field = RectF(); private var left = false; private var round = 0f; private var day = false; private var bubble = ""; private var k = 1f
+        private val field = RectF(); private var left = false; private var round = 0f; private var day = false; private var scene = ""; private var bubble = ""; private var k = 1f
         private var on = false
         private var pressed = false
-        private val corners = Path(); private val button = RectF()
+        private var dragging = false
+        private val corners = Path(); private val button = RectF(); private val grip = RectF()
+        private var backdrop: Shader? = null
+        private var captureGeneration = 0
+        private val capture = Runnable {
+            val generation = captureGeneration
+            captureBackdrop().accept({ bitmap ->
+                if (bitmap != null && on && captureGeneration == generation) {
+                    backdrop = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    invalidate()
+                }
+            }, { Log.w("Design", "projection corner backdrop: ${it?.message}") })
+        }
 
-        fun show(r: RectF, left: Boolean, round: Float, day: Boolean, bubble: String, k: Float) {
-            on = true; field.set(r); this.left = left; this.round = round; this.day = day; this.bubble = bubble; this.k = k
+        fun show(r: RectF, left: Boolean, round: Float, day: Boolean, scene: String, bubble: String, k: Float) {
+            val backgroundChanged = !on || field != r || left != this.left || day != this.day || scene != this.scene || round != this.round
+            on = true; field.set(r); this.left = left; this.round = round; this.day = day; this.scene = scene; this.bubble = bubble; this.k = k
+            if (backgroundChanged) {
+                captureGeneration++
+                removeCallbacks(capture)
+                backdrop = null
+                // Gecko paints behind the separate ActivityView surface. Use its actual pixels on
+                // the corners so the active skin and the music backdrop continue through the edge.
+                if (round > 0f) postDelayed(capture, 720L)
+            }
             val inner = if (left) r.right else r.left; val way = if (left) -1 else 1
             corners.reset()
             for (top in listOf(true, false)) {
@@ -355,6 +414,7 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
                 corners.cubicTo(inner + way * round * 0.448f, y, inner, y + down * round * 0.448f, inner, y + down * round); corners.close()
             }
             val middle = if (left) r.right + 12 * k else r.left - 12 * k; val x = (middle - 50 * k).coerceIn(12 * k, 1808 * k)
+            grip.set(middle - 12 * k, 220 * k, middle + 12 * k, 500 * k)
             if (bubble == "panel") {
                 button.set(r.right - 88 * k, r.centerY() - 44 * k, r.right, r.centerY() + 44 * k)
             } else {
@@ -363,13 +423,21 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
             invalidate()
         }
 
-        fun hide() { on = false; pressed = false; bubble = ""; invalidate() }
+        fun hide() {
+            on = false; pressed = false; dragging = false; bubble = ""
+            captureGeneration++
+            removeCallbacks(capture)
+            backdrop = null
+            invalidate()
+        }
 
         override fun onDraw(c: Canvas) {
             if (!on) return
             paint.style = Paint.Style.FILL
             paint.color = if (day) 0xFFE3E3E3.toInt() else 0xFF101010.toInt()
+            paint.shader = backdrop
             c.drawPath(corners, paint)
+            paint.shader = null
             if (bubble.isEmpty()) return
             val restore = bubble == "panel"
             paint.color = if (restore) 0x99252B33.toInt() else if (day) 0xFF171717.toInt() else 0xFFF1F1F1.toInt()
@@ -386,7 +454,20 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         override fun onTouchEvent(e: MotionEvent): Boolean {
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
                 pressed = on && bubble.isNotEmpty() && button.contains(e.x, e.y)
-                return pressed
+                dragging = !pressed && on && round > 0f && grip.contains(e.x, e.y)
+                if (dragging) tell("dividerDrag", "down ${e.x / k}")
+                return pressed || dragging
+            }
+            if (dragging) {
+                val phase = when (e.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> "move"
+                    MotionEvent.ACTION_UP -> "up"
+                    MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> "cancel"
+                    else -> return true
+                }
+                tell("dividerDrag", "$phase ${e.x / k}")
+                if (phase != "move") dragging = false
+                return true
             }
             if (!pressed) return false
             if (e.actionMasked == MotionEvent.ACTION_UP) {

@@ -572,6 +572,8 @@ class Prefs(context: Context) {
     /** MG4Dash and Radio Dash checked in the background, every week (every day with betas). */
     /** The launcher's own design as home (design/DesignHome); off: MG4Dash's home, in [homeStyle]. */
     var designHome by bool("design_home", true)
+    var designAutoOpen by bool("design_auto_open", false)
+    var designAutoLayout by string("design_auto_layout", null)
     var updateAuto by bool("update_auto", true)
 
     /** Update: also offer beta versions (GitHub pre-releases). */
