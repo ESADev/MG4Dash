@@ -13,15 +13,17 @@ try {
   // Pictures at rest are always sharp; only the clips have a draft quality
   const full = await make(1, 2), stage = final ? full : await make(0.25, 1), night = look === 'night' ? 1 : 0, anchors = {};
   const views = Object.fromEntries(Object.entries(POSES).map(([n, p]) => [n, full.resolve(p)]));
-  for (const p of PARKED) {
+  for (const p of only ? [] : PARKED) {
     full.draw(views[p], { night, lamp: night });
     anchors[p] = Object.fromEntries(Object.entries(ANCHORS).map(([k, v]) => [k, full.project(v)]));
     await post('still', full.pixels(), { name: `${p}-${look}`, size: full.size });
   }
-  await post('anchors', JSON.stringify(anchors), { name: 'anchors' });
+  if (!only) await post('anchors', JSON.stringify(anchors), { name: 'anchors' });
   // A driving loop is slowed down by the player, so its draft has more frames than the others
   const rate = (c) => (final ? FPS : c.smooth ? 30 : 15);
-  const list = clips(views, look).filter((c) => !only || only.includes(c.name.replace(`-${look}`, ''))), total = list.reduce((n, c) => n + Math.round(c.seconds * rate(c)), 0);
+  // The opening by night, drawn once more in the light of day: the car's shape for the pixel encoder (welcome-mask)
+  const mask = only?.includes('welcome-mask') && look === 'night' ? clips(views, look).filter((c) => c.name === 'welcome-night').map((c) => ({ ...c, name: 'welcome-mask', at: (t) => { const [cam, more] = c.at(t); return [cam, { ...more, night: 0, lamp: 0, run: 0, light: 1 }]; } })) : [];
+  const list = [...mask, ...clips(views, look)].filter((c) => !only || only.includes(c.name.replace(`-${look}`, ''))), total = list.reduce((n, c) => n + Math.round(c.seconds * rate(c)), 0);
   let done = 0;
   // A real shutter stays open for a while: what moves during it is the mean of what it saw
   const SEEN = 10, sum = new Uint16Array(stage.pixels().length), mean = new Uint8Array(sum.length);

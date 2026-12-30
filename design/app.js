@@ -496,7 +496,7 @@ let cap = WIDEST;
 const panelWidth = () => clamp(T.wide.v, NARROW, cap), panelLeft = () => T.flip.v * (1920 - panelWidth());
 /** The launcher's panel on its way to the other side, pushing Android Auto out of its place: from 0 the left, 1 the right. */
 let push = null;
-let panel = PANEL, drag = null, welcoming = false, fanSpeed = 0, fanAngle = 0, song_ = 0.36, goal = 72, stood = 0;
+let panel = PANEL, drag = null, welcoming = false, fanSpeed = 0, fanAngle = 0, song_ = 0.36, goal = 72, stood = 0, curtain = -1e4;
 const driving = () => S.moving && S.scene && !reduced && (S.split || S.page === 'home');
 function view() {
   if (car && S.split && panel === 0) return 'home';
@@ -819,6 +819,9 @@ function frame(now) {
   const flip = T.flip.v;
   // The panel has arrived: the field that grew behind it is now exactly Android Auto's, with the same picture in it
   if (push && !T.flip.k) { push = null; shownWide = -1; }
+  // The curtain stays a moment longer than the move: the map lays itself out anew behind it, as Android Auto does
+  if (drag?.moved || T.wide.k || push) curtain = now;
+  auto.toggleAttribute('data-moving', now - curtain < 700);
   if (wide !== shownWide || flip !== shownFlip || push) {
     shownWide = wide; shownFlip = flip;
     connectionFace();

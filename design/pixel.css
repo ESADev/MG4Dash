@@ -31,10 +31,17 @@
 #fx{display:none}
 /* No shade behind the controls: they are solid blocks themselves, and the compositor has one layer less */
 #shade{display:none}
-/* Air through the fan bar: blocks that march */
-#screen .flow{background:none}
-#screen .flow u,#screen .flow u:nth-child(n){top:0;height:100%;width:48px;background:var(--cool);opacity:.35;animation:breeze 3s steps(18,end) infinite!important}
-#screen .flow u:nth-child(2){animation-delay:-1s!important}#screen .flow u:nth-child(3){animation-delay:-2s!important}
+/* Air through the fan bar: slanted stripes over its whole length, marching */
+#screen .flow{background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--cool) 40%,transparent) 0 24px,transparent 24px 48px) 0 0/67.88px 100%;animation:pixel-march 1s steps(8,end) infinite!important}
+#screen .flow u{display:none}
+@keyframes pixel-march{to{background-position:67.88px 0}}
+[data-app] #screen .flow,#screen .page:not(.now) .flow{animation:none!important}
+/* Behind the music: flat bands instead of a glow */
+#screen #aura{background:var(--ground)}
+#screen .cover{background:linear-gradient(150deg,var(--c1) 0 55%,var(--c2) 55%)}
+/* Android Auto's curtain: one solid colour while it opens or changes size */
+#screen .auto-wait,#screen #ghost{background:var(--ground)}
+:root:not([data-app]) #screen #auto[data-moving] .auto-wait{display:block;z-index:5}
 /* Covers and washes: hard bands */
 [data-look] #screen .player,[data-look] #screen .mini{background:var(--fill)}
 #screen .bar{height:16px;border:4px solid var(--edge)}
