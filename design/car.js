@@ -37,13 +37,13 @@ function create() {
           const radio = m.src === 'radio'; let list = radio && m.stations.length ? m.stations.map((s) => [s.name, s.detail, ...s.colors, undefined, '', s.id]) : [one];
           let index = radio && m.stations.length ? m.stations.findIndex((s) => s.on) : 0;
           if (m.src === 'local' && m.tracks?.length) {
-            list = m.tracks.map(([title, artist, seconds]) => [title, artist, ...m.colors, seconds || undefined, '']);
-            index = m.track; list[index] = one;
+            list = m.tracks.map(([title, artist, seconds, id]) => [title, artist, ...m.colors, seconds || undefined, '', id]);
+            index = m.track; list[index] = [...one, list[index][7]];
           }
           if (index < 0) { list.unshift(one); index = 0; } else if (radio && m.art) list[index][6] = m.art;
           const next = `${m.src}\n${m.title}\n${m.artist}`, put = () => {
             lists[m.src].items = list; S.src = m.src; S.song = index; self.fromText = m.from;
-            if (radio) ui.favourites(m.stations.filter((s) => s.fav).map((s) => s.name));
+            if (radio) ui.favourites(m.stations.filter((s) => s.fav).map((s) => s.id));
           };
           if (next !== song && song) { song = next; ui.change(put); } else { song = next; put(); ui.mood(); }
         }
@@ -57,7 +57,7 @@ function create() {
           if (held[k] > now && m[k] !== S[k]) continue;
           held[k] = 0; S[k] = known[k] = m[k];
         }
-        for (const k of ['out', 'inside', 'range', 'avg', 'kw', 'minutes', 'tyres', 'aux', 'history', 'historyAvg', 'bt', 'profiles']) self[k] = m[k] ?? null;
+        for (const k of ['out', 'inside', 'range', 'avg', 'kw', 'minutes', 'tyres', 'aux', 'history', 'historyAvg', 'bt', 'profiles', 'nav', 'radioBand', 'radioBridge']) self[k] = m[k] ?? null;
         S.soc = m.soc ?? 0;
         ui.night(m.night); ui.car(m.car); ui.speed(m.speed ?? 0); ui.connected(m.aa);
         started = true; media(m.media); ui.pressures(); ui.history(); ui.paint();

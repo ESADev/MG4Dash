@@ -22,10 +22,10 @@ const key = (id, icon, text, more = '') => `<button class="key" data-t="${id}" $
 const warmKey = (id, icon, text, name, levels) => `<button class="key warm" data-t="${id}" aria-label="${name}">${icon}${text}${levels ? `<span class="dots" data-level="${id}">${'<i></i>'.repeat(levels)}</span>` : ''}</button>`;
 const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:${y}px;${w ? `width:${w}px;` : ''}--n:${n};${more}">${html}</div>`;
 const S = { page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', power: 'Normal', steer: 'Normal', pedal: 'Normal', sheet: false, regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
-  stations: 'fav', current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: localStorage.getItem('flip') === 'left', sound: localStorage.getItem('sound') !== 'off',
+  stations: 'fav', tracks: 'all', current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: true, sound: localStorage.getItem('sound') !== 'off',
   moving: false, fast: false, fastAt: clamp(Number(localStorage.getItem('fastAt')) || 100, 20, 150), scene: true,
   ac: true, oto: true, air: 1, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, sis: false, yuz: true, ayak: false, cam: false,
-  engine: false, engineKey: localStorage.getItem('engineKey') !== 'off', cylinders: '4 silindir', engineVol: 100, profileKey: localStorage.getItem('profileKey') !== 'off', profile: -1, profileTab: '0' };
+  engine: false, engineKey: localStorage.getItem('engineKey') !== 'off', cylinders: '4 silindir', engineVol: 100, profileKey: localStorage.getItem('profileKey') !== 'off', profile: 1, profileTab: '0' };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A reload keeps the choice made in the form below the screen
 const chosenLook = () => $('[name=look]:checked').value, setLook = (v) => { S.look = root.dataset.look = v; };
@@ -48,7 +48,10 @@ if (car) for (const s of Object.values(SOURCES)) s.items = [['', '', '#5a5f63', 
 const items = () => SOURCES[S.src].items, current = () => items()[S.song];
 /** The favourite stations, by name. The list shows them, or every station; the skip keys move through what it shows. */
 const favourites = new Set(JSON.parse(localStorage.getItem('stations') || '["Şehir FM","Gece Caz","Yol Radyo"]'));
-const shownSongs = () => items().map((_, i) => i).filter((i) => S.src !== 'radio' || S.stations === 'all' || favourites.has(items()[i][0]));
+const trackFavourites = new Set(JSON.parse(localStorage.getItem('trackFavourites') || '[]'));
+const favouriteKey = (s) => S.src === 'radio' ? s[7] || s[0] : s[7] || JSON.stringify([S.src, s[0], s[1]]);
+const isFavourite = (s) => (S.src === 'radio' ? favourites : trackFavourites).has(favouriteKey(s));
+const shownSongs = () => items().map((_, i) => i).filter((i) => (S.src === 'radio' ? S.stations : S.tracks) === 'all' || isFavourite(items()[i]));
 const firstSong = (src) => (src === 'radio' ? Math.max(0, SOURCES.radio.items.findIndex(([n]) => favourites.has(n))) : 0);
 function nextSong(d) {
   const shown = shownSongs(), rows = shown.length ? shown : items().map((_, i) => i);
@@ -77,11 +80,14 @@ const engineSheet = () => `<div class="sheet engine-sheet" role="group" aria-lab
 const PROFILE_ICONS = [['', 'İsim'], ['leaf', 'Yaprak'], ['rocket', 'Roket'], ['house', 'Ev'], ['briefcase', 'İş'], ['route', 'Yol'], ['snowflake', 'Kar'], ['users', 'Aile'], ['star', 'Yıldız']];
 const profileNames = () => (car ? car.profiles?.names ?? [] : ['Konfor', 'Ekonomi', 'Spor', 'Kış', 'Uzun yol']);
 const picked = JSON.parse(localStorage.getItem('profiles') || '[{},{}]');
-/** The two profiles: the ones chosen in the settings, until then MG4Control's default one and the next. */
+/** MG4Control applies its default at boot. The two saved button assignments still take precedence. */
 function profiles() {
-  const names = profileNames(), first = picked[0].name ?? (car?.profiles?.first || names[0]);
-  return [{ ...picked[0], name: first }, { ...picked[1], name: picked[1].name ?? names.find((n) => n !== first) }];
+  const names = profileNames(), second = picked[1].name ?? (car?.profiles?.first || names[0]);
+  return [{ ...picked[0], name: picked[0].name ?? names.find((n) => n !== second) }, { ...picked[1], name: second }];
 }
+const profileButton = '<button class="key" data-a="profile"></button>';
+const engineButton = key('engine', 'engine', '', 'aria-label="Motor sesi"');
+const seatButtons = [warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3), warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1), warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)];
 const profileSheet = () => `<div class="sheet profile-sheet" role="group" aria-label="Profil düğmesi ayarları" inert><div class="sheet-head"><b>Profil düğmesi</b><button class="round" aria-label="Profil ayarlarını kapat" data-a="closeSheet">${ic('x')}</button></div>
   <div class="seg" data-seg="profileTab"><i></i><button data-a="profileTab:0">İlk basış</button><button data-a="profileTab:1">İkinci basış</button></div>
   <div class="profile-choice"><div class="profile-list"></div><div class="profile-icons">${PROFILE_ICONS.map(([i, t]) => `<button class="key" data-a="profileIcon:${i}" aria-label="${i ? `${t} ikonu` : 'İsmini göster'}">${i ? ic(i, 40) : t}</button>`).join('')}</div></div></div>`;
@@ -94,8 +100,7 @@ const auxVoltage = 13.8;
 // Both faces stay in place during the wipe. Only the button carries the accessible name.
 const connectionText = (connected) => connected ? 'Telefon bağlı' : 'Telefon bağlı değil';
 const autoFace = (connected) => `<span class="aa-face" aria-hidden="true">
-  ${ic('navigation', 44)}<span><b>Android Auto</b><small>${connectionText(connected)}</small></span>
-  ${connected ? ic('arrow-up-right') : ''}
+  ${ic('smartphone', 44)}<span><b>Android Auto</b><small>${connectionText(connected)}</small></span>
 </span>`;
 // The four labels match EnergyPage.currentLabels. Power and remaining time are demo values.
 const acPower = { '6 A': 1.4, '8 A': 1.8, '16 A': 3.7, Maksimum: 7.2 };
@@ -122,12 +127,12 @@ $('#ui').innerHTML = `
   ${at(168, 236, 330, 1, `<div class="swap"><div data-only="park charge"><div class="big"><span data-v="range"></span><small>km</small></div></div><div data-only="drive"><div class="big speed"><span data-v="speed"></span><small>km/sa</small></div></div></div>
      <div class="row" style="margin:26px 0 14px;justify-content:space-between"><span data-v="soc"></span><div class="swap end"><span class="soft" data-only="park charge" data-v="avg"></span><span class="soft" data-only="drive" data-v="range2"></span></div></div><div class="bar"><i data-soc></i></div>`)}
   ${at(168, 442, 330, 2, chargeTools)}
-  ${at(1440, 36, 432, 2, `<button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button>`)}
+  ${at(1440, 36, 432, 2, `<div class="projection-actions"><button class="auto" data-a="split">${autoFace(false)}${autoFace(true)}</button><button class="key" data-a="nav" aria-label="Navigasyon">${ic('navigation', 44)}</button></div>`)}
   ${at(1440, 172, 432, 3, `<div class="player"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}<span class="from" data-from></span></button><div class="bar"><i data-time></i></div><div class="row ctl">${skip(-1)}${play}${skip(1)}</div></div>`)}
-  ${at(168, 572, 124, 4, '<button class="key" data-a="profile"></button>', 'z-index:1')}
-  ${at(0, 572, 124, 4, key('engine', 'engine', '', 'aria-label="Motor sesi"'), 'left:var(--engine);z-index:1')}
+  ${at(168, 572, 124, 4, profileButton, 'z-index:1')}
+  ${at(0, 572, 124, 4, engineButton, 'left:var(--engine);z-index:1')}
   ${at(0, 572, 0, 4, `<div class="row">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}<div class="manual">${slide('fan', 'fan', 'Fan', 0, 11, 1)}</div></div>`, 'left:var(--climate)').replace('<div style', '<div class="climate-box" style')}
-  ${at(1440, 584, 432, 5, `<div class="heats">${warmKey('kd', SEAT, '', 'Sürücü koltuğu ısıtma', 3)}${warmKey('dir', HELM, '', 'Direksiyon ısıtma', 1)}${warmKey('ks', SEAT.replace('s seat', 's seat flip'), '', 'Yolcu koltuğu ısıtma', 3)}</div>`)}
+  ${at(1440, 584, 432, 5, `<div class="heats">${seatButtons.join('')}</div>`)}
 </section>
 <section class="page" data-page="climate" style="--from:60px">
   ${at(944, 32, 928, 0, `<div class="row" style="justify-content:space-between"><h2>Klima</h2><span class="soft" data-v="air"></span></div>`)}
@@ -186,7 +191,7 @@ $('#ui').innerHTML = `
   <div id="sidebody" style="--n:2">
     <div data-side="media"><div class="mini"><button class="row track" aria-label="Müzikçaları aç" data-a="music"><span class="cover"></span>${song}</button><div class="mini-ctl">${skip(-1)}${play}${skip(1)}</div></div></div>
     <div data-side="climate"><div class="mini">${heat}${key('ac', 'snowflake', 'A/C')}${key('oto', '', 'Oto')}</div></div>
-    <div data-side="vehicle">${seg('mode', MODES)}</div>
+    <div data-side="vehicle"><div class="side-controls">${seatButtons.join('')}${engineButton}${profileButton}</div></div>
   </div>
   <div class="side-sheet" style="--n:3">${sheet()}</div>
   <div class="side-tabs" style="--n:3"><div class="seg tabs" data-seg="side"><i></i>${[['media', 'music', 'Müzik'], ['climate', 'fan', 'Klima'], ['vehicle', 'car', 'Araç']].map(([v, i, t]) => `<button aria-label="${t}" data-a="side:${v}">${ic(i)}</button>`).join('')}</div></div>
@@ -198,10 +203,23 @@ $('#music').innerHTML = `<canvas id="aura"></canvas>
   <div class="m-cover"><div class="cover"></div></div>
   <div class="m-info">${song}</div>
   <div class="m-time"><label class="seek"><div class="bar"><i data-time></i></div><input id="seek" type="range" min="0" max="1000" aria-label="Parçadaki yer"></label><div class="row soft"><span data-v="pos"></span><span data-v="len"></span></div></div>
-  <div class="m-ctl row">${skip(-1)}${play}${skip(1)}<button class="round fav" data-a="fav">${STAR}</button></div>
+  <div class="m-ctl row">${skip(-1)}${play}${skip(1)}<button class="round fav" data-a="fav">${STAR}</button><button class="round frequency-key" data-a="frequency" aria-label="Frekans gir">${ic('grid-3x3')}</button></div>
   <div class="m-src seg" data-seg="src"><i></i>${Object.entries(SOURCES).map(([k, s]) => `<button data-a="src:${k}" aria-label="${s.name}">${ic(s.icon, 32)}<span>${s.name}</span></button>`).join('')}</div>
   <div class="m-tabs"><div class="seg" data-seg="stations"><i></i><button data-a="stations:fav">Favoriler</button><button data-a="stations:all">Tümü</button></div></div>
   <div class="m-list"></div>`;
+screen.insertAdjacentHTML('beforeend', `<dialog class="frequency" aria-label="Frekans gir">
+  <div class="frequency-header"><button class="key" data-a="band:fm" aria-pressed="true">FM</button><button class="key" data-a="band:am" aria-pressed="false">AM</button><button class="round" data-a="closeFrequency" aria-label="Kapat">${ic('x')}</button></div>
+  <output aria-live="polite"></output>
+  <div class="frequency-digits">${['1','2','3','4','5','6','7','8','9',',','0','sil'].map((d) => `<button class="key" data-a="digit:${d}">${d === 'sil' ? ic('delete') : d}</button>`).join('')}</div>
+  <button class="key" data-a="tuneFrequency">Dinle</button>
+</dialog>`);
+const frequency = $('.frequency');
+let band = 'fm', digits = '';
+function paintFrequency() {
+  $('output', frequency).textContent = `${digits || '–'} ${band === 'fm' ? 'MHz' : 'kHz'}`;
+  for (const b of $$('[data-a^="band:"]', frequency)) b.setAttribute('aria-pressed', b.dataset.a === `band:${band}`);
+  $('[data-a="digit:,"]', frequency).disabled = band === 'am' || digits.includes(',');
+}
 
 // ── Android Auto, a stand-in at its real size ────────────────────────────────
 {
@@ -215,7 +233,7 @@ $('#music').innerHTML = `<canvas id="aura"></canvas>
     <div class="card" style="left:0;right:0;top:624px;border-radius:0;height:96px;display:flex;align-items:center;gap:52px;padding:0 44px 0 56px">${['layout-grid', 'map', 'music', 'phone', 'mic'].map((i) => ic(i, 40)).join('')}<span style="margin-left:auto" class="soft aa-note">Android Auto (temsili)</span></div>
     <canvas id="soup"></canvas>`;
 }
-const APPS = [['navigation', 'Android Auto', 'split'], ['radio', 'Radyo', 'src:radio'], ['music', 'Müzik', 'music'], ['phone', 'Telefon'], ['camera', '360° kamera'], ['gauge', 'MG4 Control'], ['map', 'Navigasyon'], ['folder', 'Dosyalar'], ['settings', 'Ayarlar', 'page:settings'], ['square-parking', 'Park yardımı'], ['chart-column', 'Yolculuklar'], ['life-buoy', 'Kılavuz'], ['mic', 'Sesli komut'], ['panels-top-left', 'Orijinal MG ekranı', 'stock']];
+const APPS = [['smartphone', 'Android Auto', 'split'], ['radio', 'Radyo', 'src:radio'], ['music', 'Müzik', 'music'], ['phone', 'Telefon'], ['camera', '360° kamera'], ['gauge', 'MG4 Control'], ['navigation', 'Navigasyon', 'nav'], ['folder', 'Dosyalar'], ['settings', 'Ayarlar', 'page:settings'], ['square-parking', 'Park yardımı'], ['chart-column', 'Yolculuklar'], ['life-buoy', 'Kılavuz'], ['mic', 'Sesli komut'], ['panels-top-left', 'Orijinal MG ekranı', 'stock']];
 const appPage = $('#apps');
 appPage.innerHTML = `<header><h2>Uygulamalar</h2>${car ? '<div class="apps-tabs"><button data-a="appTab:pinned" aria-pressed="true">Kısayollar</button><button data-a="appTab:all" aria-pressed="false">Tümü</button></div>' : ''}</header>
   <div class="grid pinned-apps">${APPS.map(([i, t, a], n) => `<button style="--n:${n};--m:${APPS.length - n}" data-a="${a || `none:${t}`}"><span>${ic(i)}</span><span>${t}</span></button>`).join('')}</div>
@@ -307,17 +325,22 @@ const mood = () => {
   $$('[data-from]').forEach((e) => { e.innerHTML = ic(SOURCES[S.src].icon, 28); });
   screen.toggleAttribute('data-radio', S.src === 'radio');
   screen.toggleAttribute('data-local', S.src === 'local');
-  const list = $('.m-list'), radio = S.src === 'radio', rows = shownSongs(), key = `${S.src} ${rows} ${car ? JSON.stringify(items()) : ''}`;
+  const list = $('.m-list'), radio = S.src === 'radio', hasList = !car || radio || S.src === 'local';
+  screen.toggleAttribute('data-song-list', hasList);
+  if (!hasList) $('#music').removeAttribute('data-list');
+  const filter = radio ? S.stations : S.tracks, rows = shownSongs(), key = `${S.src} ${filter} ${rows} ${car ? JSON.stringify(items()) : ''}`;
+  $('.m-tabs .seg').dataset.seg = radio ? 'stations' : 'tracks';
   if (list.dataset.key !== key) {
     // The rows come in one after another only for another list, not when a star changes this one
-    const fresh = list.dataset.list !== `${S.src} ${S.stations}`; list.dataset.key = key; list.dataset.list = `${S.src} ${S.stations}`;
-    list.innerHTML = rows.map((i) => { const [n, who, a, b, c] = items()[i]; return `<div class="m-row"><button data-a="pick:${i}"><span class="chip" style="background:linear-gradient(150deg,${a},${b} 75%)"><i style="background:${c}"></i></span><span class="title"><b>${n}</b><span class="soft">${who}</span></span><span class="eq"><i></i><i></i><i></i></span></button>${radio ? `<button class="fav" data-a="fav:${i}">${STAR}</button>` : ''}</div>`; }).join('')
-      || '<p class="soft">Favori kanal yok. Çalan kanalı yıldızla ya da Tümü listesinden seç.</p>';
+    const fresh = list.dataset.list !== `${S.src} ${filter}`; list.dataset.key = key; list.dataset.list = `${S.src} ${filter}`;
+    list.innerHTML = rows.map((i) => { const [n, who, a, b, c] = items()[i]; return `<div class="m-row"><button data-a="pick:${i}"><span class="chip" style="background:linear-gradient(150deg,${a},${b} 75%)"><i style="background:${c}"></i></span><span class="title"><b>${esc(n)}</b><span class="soft">${esc(who)}</span></span><span class="eq"><i></i><i></i><i></i></span></button><button class="fav" data-a="fav:${i}">${STAR}</button></div>`; }).join('')
+      || '<p class="soft">Favori yok. Çalan öğeyi yıldızla ya da Tümü listesinden seç.</p>';
     if (fresh) $$('.m-row', list).forEach((e, i) => anim(e, [{ translate: '40px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], 520, undefined, { delay: 40 * i, fill: 'backwards' }));
   }
   $$('[data-a^=pick]', list).forEach((e) => e.setAttribute('aria-current', e.dataset.a === `pick:${S.song}`));
-  if (radio) for (const e of $$('.fav')) {
-    const [name] = items()[e.dataset.a.split(':')[1] || S.song], on = favourites.has(name);
+  for (const e of $$('.fav')) {
+    const item = items()[e.dataset.a.split(':')[1] ?? S.song] ?? current(), name = item[0], on = isFavourite(item);
+    e.disabled = !!car && (radio ? !item[7] : S.src === 'local' && !item[7]);
     e.setAttribute('aria-pressed', on); e.setAttribute('aria-label', `${name}, ${on ? 'favorilerden çıkar' : 'favorilere ekle'}`);
   }
 };
@@ -331,7 +354,7 @@ function connectionFace() {
 function showConnection() {
   connectionFace();
   $('.auto').setAttribute('aria-label', `Android Auto, ${connectionText(S.connected)}`);
-  for (const b of $$('[data-a="split"],[data-a="src:bt"],[data-a="src:aa"]')) b.disabled = car && b.dataset.a === 'src:bt' ? !car.bt : !S.connected;
+  for (const b of $$('[data-a="split"],[data-a="src:bt"],[data-a="src:aa"]')) b.disabled = b.matches('.close-aa') ? false : car && b.dataset.a === 'src:bt' ? !car.bt : !S.connected;
 }
 function setAmpMenu(open) {
   $('[data-a=amps]').setAttribute('aria-expanded', open);
@@ -375,9 +398,11 @@ function paintEnergy() {
   for (const b of $$('#amp-options button')) b.setAttribute('aria-pressed', b.dataset.a === 'current:' + S.current);
 }
 function paintProfiles() {
-  const two = profiles(), now = two[Math.max(0, S.profile)], b = $('[data-a=profile]'), face = now.icon ? ic(now.icon, 48) : `<span>${esc(now.name ?? 'Profil')}</span>`;
-  b.setAttribute('aria-pressed', S.profile >= 0); b.setAttribute('aria-label', `Profil: ${now.name ?? 'yok'}`);
-  if (b.dataset.now !== face) { b.dataset.now = face; b.innerHTML = face; }
+  const two = profiles(), now = two[S.profile], face = now.icon ? ic(now.icon, 48) : `<span>${esc(now.name ?? 'Profil')}</span>`;
+  for (const b of $$('[data-a=profile]')) {
+    b.setAttribute('aria-label', `Profil: ${now.name ?? 'yok'}`);
+    if (b.innerHTML !== face) b.innerHTML = face;
+  }
   const tab = Number(S.profileTab), names = profileNames();
   const html = names.map((n, i) => `<button class="key" data-a="profileName:${i}" aria-pressed="${n === two[tab].name}">${esc(n)}</button>`).join('') || `<p class="soft">${car?.profiles?.note ?? 'MG4Control’de kayıtlı profil yok.'}</p>`;
   const list = $('.profile-list'); if (list.dataset.now !== html) { list.dataset.now = html; list.innerHTML = html; }
@@ -503,10 +528,29 @@ const DO = {
     if (a.width) anim(big, S.music ? [there, { transform: 'none' }] : [{ transform: 'none' }, there], S.music ? 760 : 420, S.music ? undefined : 'cubic-bezier(.5,0,.3,1)');
   },
   src(k) { if (!S.music) DO.music(); if (k === S.src) return; DO.change(() => { S.src = k; S.song = firstSong(k); }, 1); },
-  stations(v) { S.stations = v; mood(); },
+  stations(v) { S[S.src === 'radio' ? 'stations' : 'tracks'] = v; mood(); },
   fav(i, b) {
-    const [name] = items()[i || S.song], on = !favourites.delete(name); if (on) favourites.add(name);
-    localStorage.setItem('stations', JSON.stringify([...favourites])); bump($('.star', b), [{ scale: 1 }, { scale: on ? 1.35 : 0.8 }, { scale: 1 }], 420); mood();
+    const radio = S.src === 'radio', set = radio ? favourites : trackFavourites, key = favouriteKey(items()[i ?? S.song]);
+    const on = !set.delete(key); if (on) set.add(key);
+    if (!radio || !car) localStorage.setItem(radio ? 'stations' : 'trackFavourites', JSON.stringify([...set]));
+    bump($('.star', b), [{ scale: 1 }, { scale: on ? 1.35 : 0.8 }, { scale: 1 }], 420); mood();
+  },
+  frequency() {
+    if (car && !car.radioBridge) return toast('Frekans girmek için MG4Radio bağlantısı gerekli.');
+    digits = ''; band = car?.radioBand === 0 ? 'am' : 'fm'; paintFrequency(); frequency.showModal();
+  },
+  closeFrequency() { frequency.close(); },
+  band(v) { band = v; digits = ''; paintFrequency(); },
+  digit(v) { digits = v === 'sil' ? digits.slice(0, -1) : digits.length < 6 ? digits + v : digits; paintFrequency(); },
+  tuneFrequency() {
+    const value = Number(digits.replace(',', '.'));
+    if (!(band === 'fm' ? value >= 87.5 && value <= 108 && Number.isInteger(value * 10) : value >= 522 && value <= 1620 && value % 9 === 0)) {
+      $('output', frequency).textContent = band === 'fm' ? '87,5–108 MHz · 0,1 MHz adım' : '522–1620 kHz · 9 kHz adım';
+      return;
+    }
+    frequency.close();
+    if (car) car.send('frequency', { band, value });
+    else toast(`${digits} ${band === 'fm' ? 'MHz' : 'kHz'}`);
   },
   pick(i) { const d = Number(i) - S.song; if (d) DO.change(() => { S.song = Number(i); S.play = true; }, Math.sign(d)); },
   page(p, b) {
@@ -515,11 +559,25 @@ const DO = {
     if (p === 'phone') return toast(S.connected ? 'Telefon ekranı bu önizlemede yok' : 'Telefon bağlı değil');
     if (p === 'apps') { S.apps = !S.apps; if (S.page === 'settings') { S.page = 'home'; S.apps = true; } } else { S.apps = false; S.page = p; }
   },
+  nav() {
+    if (!car?.nav) return toast('MG4Dash harita ayarlarından bir navigasyon uygulaması seç.');
+    DO.openPanel('nav');
+  },
   split() {
-    if (!S.connected && !S.split) return;
+    if (S.split) return DO.openPanel(S.panelApp);
+    if (S.connected) DO.openPanel('aa');
+  },
+  openAuto() {
+    if (!S.connected) return;
+    if (!S.split) DO.openPanel('aa');
+    else if (S.panelApp !== 'aa') { S.panelApp = 'aa'; S.music = false; }
+  },
+  openPanel(app) {
     S.apps = S.music = false; S.split = !S.split;
     if (S.split) {
-      S.page = 'home'; T.soup.to(1, 0); panel = cap = PANEL; T.wide.to(PANEL, reduced ? 0 : 1.15); reveal(1700);
+      S.panelApp = app;
+      S.page = 'home'; S.flip = true; T.flip.to(1, 0); T.soup.to(1, 0);
+      panel = cap = WIDEST; T.wide.to(WIDEST, reduced ? 0 : 1.15); reveal(1700);
     } else {
       cap = clamp(panel, NARROW, WIDEST);
       endDrag();
@@ -540,7 +598,7 @@ const DO = {
     pushSoon = true; clearTimeout(settle); T.soup.to(1, reduced ? 0 : 0.22);
     setTimeout(() => {
       pushSoon = false; if (!S.split) return;
-      push = { from: S.flip ? 1 : 0 }; S.flip = !S.flip; localStorage.setItem('flip', S.flip ? 'left' : 'right');
+      push = { from: S.flip ? 1 : 0 }; S.flip = !S.flip;
       T.flip.to(S.flip ? 1 : 0, reduced ? 0 : 1.15);
     }, reduced ? 0 : 240 / rate);
   },
@@ -617,29 +675,45 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms / rate));
 const grip = $('#grip'), px = (e) => (e.clientX - screen.getBoundingClientRect().left) / screen.getBoundingClientRect().width * 1920;
 // Android Auto fills the screen, or closes, only when the edge is taken all the way: this near the end of the screen
 const END = 70, SHUT = 1900;
-grip.addEventListener('pointerdown', (e) => { grip.setPointerCapture(e.pointerId); drag = { from: px(e), at: T.wide.v, x: T.wide.v, moved: false }; });
-grip.addEventListener('pointermove', (e) => {
-  if (!drag) return; const d = (px(e) - drag.from) * (S.flip ? -1 : 1);
+grip.addEventListener('pointerdown', (e) => {
+  if (drag || e.button !== 0) return;
+  grip.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, from: px(e), at: T.wide.v, x: T.wide.v, moved: false };
+});
+function moveDivider(e) {
+  if (drag?.id !== e.pointerId) return;
+  const d = (px(e) - drag.from) * (S.flip ? -1 : 1);
   if (Math.abs(d) > 10 && !drag.moved) { drag.moved = true; bubble(false); clearTimeout(settle); T.soup.to(1, 0.22); screen.toggleAttribute('data-drag', true); }
   // Beyond a size it can keep, the edge resists; at the very end it gives way and shows what letting go will do
   const w = drag.at + d;
   drag.x = w < END ? 0 : w > 1920 - END ? SHUT : w < NARROW ? NARROW - (NARROW - w) * 0.22 : w > WIDEST ? WIDEST + (w - WIDEST) * 0.22 : w;
-});
+}
+window.addEventListener('pointermove', moveDivider, true);
 function endDrag() {
   drag = null;
   screen.removeAttribute('data-drag');
 }
-const drop = () => {
-  if (!drag) return;
+const drop = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  if (e.type === 'pointerup') moveDivider(e);
   const { x, moved } = drag;
   endDrag();
   if (!moved) return bubble($('#swap').inert);
   if (x === SHUT) { DO.split(); return paint(); }
   setPanel(x === 0 ? 0 : clamp(Math.round(x), NARROW, WIDEST), 0.4); reveal(1300);
 };
-grip.addEventListener('pointerup', drop); grip.addEventListener('pointercancel', drop);
+window.addEventListener('pointerup', drop, true);
+window.addEventListener('pointercancel', drop, true);
+grip.addEventListener('lostpointercapture', drop);
 grip.addEventListener('click', (e) => { if (!e.detail) bubble($('#swap').inert); });
-grip.addEventListener('keydown', (e) => { const d = { ArrowLeft: -60, ArrowRight: 60 }[e.key] * (S.flip ? -1 : 1); if (!d) return; T.soup.to(1, 0.2); const w = panel + d; setPanel(d < 0 ? (w < NARROW ? 0 : w) : clamp(w, NARROW, WIDEST), 0.4); reveal(1200); });
+grip.addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: -60, ArrowRight: 60 }[e.key] * (S.flip ? -1 : 1);
+  if (!d) return;
+  e.preventDefault();
+  T.soup.to(1, 0.2);
+  setPanel(d < 0 && panel <= NARROW ? 0 : clamp(panel + d, NARROW, WIDEST), 0.4);
+  reveal(1200);
+});
 /** The button in the middle of the divider: the other side, or the panel back when Android Auto has the whole screen. */
 let bubbleEnd;
 function bubble(on) {
@@ -691,6 +765,7 @@ function setCar(v, resume) {
 
 // ── One loop draws everything ────────────────────────────────────────────────
 const fx = $('#fx'), g = fx.getContext('2d'), auto = $('#auto'), ghost = $('#ghost'), side = $('#side');
+let lastAura = -Infinity;
 let last = performance.now(), fxOn = false, soupShown = -1, songShown = '', shownWide = -1, shownFlip = -1, shownBeside = -1, shownCompact = -1;
 /** The player fills what the launcher has: all of it beside the rail, or the panel. */
 function layout() { const m = $('#music').style; m.left = S.split ? `${panelLeft()}px` : '120px'; m.width = `${S.split ? panelWidth() : 1800}px`; }
@@ -736,16 +811,16 @@ function frame(now) {
   // The colours stay until Android Auto's own picture is really there
   const s = car && S.split && !car.autoShown ? 1 : T.soup.v;
   if (s !== soupShown) $('#soup').style.opacity = soupShown = s;
-  if (s > 0.002 && wide < 1915) { const at = -wide / 900 + seam; sweep(reduced ? 0 : t, at, WAITING[S.look]); if (push) sweepBehind(reduced ? 0 : t, at + 7, WAITING[S.look]); }
+  if (s > 0.002 && wide < 1915) { const at = car ? seam : -wide / 900 + seam; sweep(car || reduced ? 0 : t, at, WAITING[S.look]); if (push) sweepBehind(car || reduced ? 0 : t, at + 7, WAITING[S.look]); }
   if (car) {
     // Android Auto's own picture lies exactly on its field while nothing moves; otherwise the field here is seen
     const on = S.split && T.soup.to_ === 0 && !T.wide.k && !drag && !push && !pushSoon && !S.stock && wide < 1915, w = on ? Math.round(Math.max(800, 1920 - wide - GAP * Math.min(1, wide / NARROW))) : 0;
-    car.place(on ? { on, x: Math.round(S.flip ? 1920 - wide - GAP * Math.min(1, wide / NARROW) - w : wide + GAP * Math.min(1, wide / NARROW)), w, left: S.flip, round: Math.round(Math.min(32, wide / 4)), day: S.look === 'day', bubble: $('#swap').inert ? '' : panel ? 'swap' : 'panel' } : { on }, () => $('#soup').toDataURL());
+    car.place(on ? { on, app: S.panelApp, x: Math.round(S.flip ? 1920 - wide - GAP * Math.min(1, wide / NARROW) - w : wide + GAP * Math.min(1, wide / NARROW)), w, left: S.flip, round: Math.round(Math.min(32, wide / 4)), day: S.look === 'day', bubble: $('#swap').inert ? '' : panel ? 'swap' : 'panel' } : { on }, () => $('#soup').toDataURL());
   }
   if (S.music) {
     const s = current(), n = S.look === 'night', ground = n ? [14, 14, 14] : [230, 230, 230], tone = [0, 0.3, 0.42, 0.5, 0.34], from = [2, 3, 3, 2, 4];
     air.forEach((c, i) => { const to = rgb(s[from[i]]); c.forEach((v, j) => { c[j] += (ground[j] + (to[j] - ground[j]) * tone[i] * (n ? 1 : 0.8) - v) * (1 - Math.exp(-dt * 4)); }); });
-    aura(reduced ? 0 : t * 0.45, 3, air);
+    if (!car || t - lastAura >= 1 / 12) { aura(reduced ? 0 : t * 0.45, 3, air); lastAura = t; }
   }
   if (S.play && !document.hidden) { song_ += dt / (current()[5] || 1e9); if (car) song_ = Math.min(1, song_); else if (song_ >= 1) DO.change(() => { S.song = nextSong(1); }, 1); }
   const time = filled(car ? Math.round(song_ * 200) / 200 : song_);
@@ -760,6 +835,7 @@ function overlay(now) {
   const still = player.resting && !welcoming, on = player.state;
   // The tyre markers belong to the final pose, including its lock/unlock clips.
   screen.toggleAttribute('data-wheels', on === 'vehicle' && S.page === on && !S.split && !S.apps);
+  if (car) return;
   const warm = on === 'climate' && S.page === on && !S.split && !S.apps && still ? 1 : 0; if (T.warm.to_ !== warm) T.warm.to(warm, warm ? 0.9 : 0.25);
   if (T.warm.v < 0.002) { if (fxOn) g.clearRect(0, 0, 1920, 720); fxOn = false; return; }
   fxOn = true; g.clearRect(0, 0, 1920, 720);
@@ -789,7 +865,7 @@ function density() {
   return m ? m.px / m.mm * trim.value : null;
 }
 function fit() {
-  if (car) { screen.style.transform = `scale(${innerWidth / 1920})`; return; }
+  if (car) { screen.style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 720)})`; return; }
   const mode = $('[name=zoom]:checked').value, d = density(), real = mode === 'real' && d;
   // Whole monitor pixels, so that nothing is blurred by half a pixel
   const k = mode === 'one' ? 1 / devicePixelRatio : real ? Math.round(CAR_MM * d) / devicePixelRatio / 1920 : Math.min((innerWidth - 32) / 1920, (innerHeight - 130) / 720);
@@ -830,10 +906,16 @@ if (car) {
   const own = { ...DO };
   Object.assign(DO, {
     play() { S.play = !S.play; car.holdPlay(); car.send('play', S.play); },
-    skip(d, b) { anim($('.i', b), [{ translate: '0 0' }, { translate: `${Number(d) * 9}px 0` }, { translate: '0 0' }], 420); car.send('skip', Number(d)); },
+    skip(d, b) {
+      const step = Number(d);
+      anim($('.i', b), [{ translate: '0 0' }, { translate: `${step * 9}px 0` }, { translate: '0 0' }], 420);
+      if ((S.src === 'radio' && S.stations === 'fav' || S.src === 'local' && S.tracks === 'fav') && shownSongs().length) {
+        DO.pick(nextSong(step));
+      } else car.send('skip', step);
+    },
     src(k) { if (!S.music) DO.music(); if (k === S.src) return; car.holdSource(k); car.fromText = null; car.send('src', k); DO.change(() => { S.src = k; S.song = 0; }, 1); },
     pick(i) { if (S.src === 'local') { car.send('localTrack', Number(i)); $('#music').removeAttribute('data-list'); return; } if (S.src !== 'radio') return; const s = items()[i], d = Number(i) - S.song; if (s?.[7]) car.send('tune', s[7]); if (d) DO.change(() => { S.song = Number(i); }, Math.sign(d)); },
-    fav(i, b) { const s = items()[i || S.song]; if (s?.[7]) car.send('fav', s[7]); own.fav(i, b); },
+    fav(i, b) { const s = items()[i ?? S.song]; if (S.src === 'radio' && s?.[7]) car.send('fav', s[7]); own.fav(i, b); },
     page(p, b) { if (p !== 'phone') return own.page(p, b); anim($('.i', b), RAILMOVE.phone, 620, 'cubic-bezier(.3,.7,.2,1)'); car.send('open', 'Telefon'); },
     none(t) { car.send('open', t); },
     stock() { car.send('stock'); },
@@ -849,11 +931,25 @@ if (car) {
     night(on) { $(`[name=look][value=${on ? 'night' : 'day'}]`).checked = true; followLook(); },
     car(v) { if (v === S.car) return; S.car = v; if (v !== 'drive') { S.moving = S.fast = false; T.speed.to(0, 0.3); } },
     speed(v) { if (S.car === 'drive' && T.speed.to_ !== v) T.speed.to(v, reduced ? 0 : 0.7); },
-    connected(on) { if (on !== S.connected) { S.connected = on; if (on !== S.split) { S.sheet = S.stock = false; DO.split(); } } showConnection(); },
+    connected(on) {
+      if (on !== S.connected) {
+        S.connected = on;
+        if (on) {
+          if (S.split && S.panelApp !== 'aa') { S.panelApp = 'aa'; S.music = false; }
+          else if (!S.split) { S.sheet = S.stock = false; DO.openPanel('aa'); }
+        } else if (S.split && S.panelApp === 'aa') DO.split();
+      }
+      showConnection();
+    },
     /** The Home key: Android Auto goes at any width and the whole home screen comes. */
     home() { if (S.split) DO.split(); S.music = S.apps = S.sheet = S.stock = false; S.page = 'home'; paint(); },
     /** The car starts again: the first profile is the next one. */
-    welcome() { S.profile = -1; if (reduced) paint(); else welcome(); },
+    async welcome() {
+      S.profile = 1;
+      if (!reduced) await welcome();
+      if (S.connected && !S.split) DO.openPanel('aa');
+      paint();
+    },
     tap(name) { DO[name]?.(); paint(); },
   });
 }

@@ -91,7 +91,10 @@ object LocalMusic {
         scanned = true
         val playing = tracks.getOrNull(index)?.file
         tracks = found
-        list = JSONArray(found.map { JSONArray().put(it.title).put(it.artist).put(it.durationMs / 1000) })
+        list = JSONArray(found.map {
+            val id = java.util.UUID.nameUUIDFromBytes(it.file.absolutePath.toByteArray(Charsets.UTF_8)).toString()
+            JSONArray().put(it.title).put(it.artist).put(it.durationMs / 1000).put(id)
+        })
         artOf = -1
         val same = found.indexOfFirst { it.file == playing }
         if (same >= 0 && player != null) index = same else { release(); index = 0 }

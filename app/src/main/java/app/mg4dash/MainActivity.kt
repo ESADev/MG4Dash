@@ -1848,7 +1848,11 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
     }
 
     /** One finger in from the left or right edge: the phone's projection (MG4Link). */
-    private val edgeSwipe by lazy { app.mg4dash.ui.EdgeSwipe(this) }
+    private val edgeSwipe by lazy {
+        app.mg4dash.ui.EdgeSwipe(this) {
+            design?.openProjection() ?: if (app.mg4dash.media.MediaHub.phoneProjecting) Dock.openProjection(this) else Unit
+        }
+    }
 
     /**
      * Pinch on the home screen: edit mode of the cards (#97), except where the pinch zooms: the map,
@@ -1956,6 +1960,11 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         app.mg4dash.system.StartPage.homeTouched()
+        if (design != null) {
+            if (!panelOver() && !app.mg4dash.ui.ShortcutsPanel.covers(this) &&
+                edgeSwipe.onTouch(ev, window.decorView.width) { super.dispatchTouchEvent(it) }) return true
+            return super.dispatchTouchEvent(ev)
+        }
         if (currentPage != Dock.Page.HOME) {
             if (edgeSwipe.onTouch(ev, window.decorView.width) { super.dispatchTouchEvent(it) }) return true
             return super.dispatchTouchEvent(ev)

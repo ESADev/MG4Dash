@@ -72,5 +72,7 @@ app.mg4dash.web.permission.TALK
 com.allgo.app.androidauto.permission.USER_DISCONNECT
 # signature (MG4Link): Android Auto card, MG4Link draws the projection into the card's surface (MG4Link #82).
 com.allgo.app.androidauto.permission.PROJECTION_TILE
+# signature (MG4Link): read authenticated connection state for the launcher's Android Auto panel.
+com.allgo.app.androidauto.permission.SESSION_STATE
 # signature (MG4Zorst): start, stop and state of MG4Zorst's engine sound from the shortcuts tile, the steering-wheel star and the Sound page (MG4Zorst #1); granted because Dash is platform-signed; MG4Zorst ignores it until the driver allows external control.
 com.mg4.zorst.permission.CONTROL

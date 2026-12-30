@@ -26,10 +26,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.mg4dash.BuildConfig
 import app.mg4dash.system.HomeSwitcher
+import app.mg4dash.system.Apps
 import app.mg4dash.system.Log
 import app.mg4dash.system.Prefs
 import app.mg4dash.system.Zorst
-import app.mg4dash.ui.Dock
 import app.mg4dash.ui.EmbeddedApp
 import app.mg4dash.ui.Toasts
 import kotlinx.coroutines.coroutineScope
@@ -68,6 +68,11 @@ class DesignHome(private val a: AppCompatActivity) {
             else if (offAt > 0 && SystemClock.elapsedRealtime() - offAt > WAKE_MS) { offAt = 0; server.tell("welcome", "") }
         }
     }
+    private val link = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            car.linkConnected = i?.getBooleanExtra("connected", false) == true
+        }
+    }
 
     init {
         root.setBackgroundColor(Color.BLACK)
@@ -79,9 +84,12 @@ class DesignHome(private val a: AppCompatActivity) {
         ownPanel(a, true)
         open()
         a.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
+        @SuppressLint("UnspecifiedRegisterReceiverFlag")
+        a.registerReceiver(link, IntentFilter("${Apps.ANDROID_AUTO.packageName}.SESSION_STATE"), LINK_PERMISSION, null)
         a.lifecycleScope.launch {
             a.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 session?.setActive(true)
+                a.sendBroadcast(Intent("${Apps.ANDROID_AUTO.packageName}.QUERY_SESSION_STATE").setPackage(Apps.ANDROID_AUTO.packageName))
                 Zorst.listen(a, this@DesignHome) {}
                 try { coroutineScope { car.run(this) } } finally { Zorst.unlisten(this@DesignHome); session?.setActive(false) }
             }
@@ -142,6 +150,7 @@ class DesignHome(private val a: AppCompatActivity) {
                 "src" -> car.source(m.getString("value"), a.lifecycleScope)
                 "localTrack" -> car.localTrack(m.getInt("value"))
                 "tune" -> car.tune(m.getString("value"), favourite = false)
+                "frequency" -> m.getJSONObject("value").let { car.tuneFrequency(it.getString("band"), it.getDouble("value")) }
                 "fav" -> car.tune(m.getString("value"), favourite = true)
                 "profile" -> car.profile(m.getString("value"))
                 "seek" -> car.seek(m.getDouble("value"))
@@ -155,10 +164,10 @@ class DesignHome(private val a: AppCompatActivity) {
 
     private fun place(v: JSONObject) {
         if (!v.getBoolean("on")) { auto.hide(); return }
-        if (!auto.show(car.projection, v)) {
-            // This firmware has no view for another app's screen: Android Auto opens whole, as from MG4Dash's bar
+        val nav = v.optString("app") == "nav"
+        if (!auto.show(if (nav) car.navigation else car.projection, nav, v)) {
             server.tell("tap", "split")
-            Dock.openProjection(a)
+            server.tell("toast", if (nav) "Navigasyon uygulaması pencerede açılamadı." else "Android Auto penceresi açılamadı.")
         }
     }
 
@@ -174,10 +183,13 @@ class DesignHome(private val a: AppCompatActivity) {
     /** The Home key while home is shown. */
     fun home() = server.tell("home", "")
 
+    fun openProjection() = server.tell("tap", "openAuto")
+
     fun destroy() {
         main.removeCallbacksAndMessages(null)
         car.destroy()
         try { a.unregisterReceiver(screen) } catch (_: Exception) {}
+        a.unregisterReceiver(link)
         web.releaseSession()?.close(); session = null
         server.stop()
     }
@@ -186,6 +198,7 @@ class DesignHome(private val a: AppCompatActivity) {
         private const val TAG = "Design"
         private const val LATE_MS = 60_000L
         private const val WAKE_MS = 60_000L
+        private const val LINK_PERMISSION = "com.allgo.app.androidauto.permission.SESSION_STATE"
         private const val MAX_FAILURES = 3
         @SuppressLint("StaticFieldLeak") private var runtime: GeckoRuntime? = null
 
@@ -228,25 +241,33 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
 
     init { addView(over, LayoutParams(-1, -1)) }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val rect = want ?: return
+        if (w > 0 && h > 0) post { if (want === rect) show(shown, rect.optString("app") == "nav", rect) }
+    }
+
     /** False when another app's screen cannot be shown inside this one. */
-    fun show(target: android.content.ComponentName?, v: JSONObject): Boolean {
+    fun show(target: android.content.ComponentName?, nav: Boolean, v: JSONObject): Boolean {
         removeCallbacks(drop)
         if (app == null || (target != null && target != shown)) {
             app?.let { removeView(it) }
-            app = if (BuildConfig.MOCK) View(a).apply { setBackgroundColor(Color.rgb(37, 60, 80)) }
-                else target?.let { EmbeddedApp.create(a, it, Intent(Intent.ACTION_MAIN), newSurfaceOnResize = true) }
+            app = if (BuildConfig.MOCK && !nav) View(a).apply { setBackgroundColor(Color.rgb(37, 60, 80)) }
+                else target?.let {
+                    val launch = if (nav) null else Intent(Intent.ACTION_MAIN).putExtra("app.mg4dash.extra.PROJECTION_PANEL", true)
+                    EmbeddedApp.create(a, it, launch, newSurfaceOnResize = true)
+                }
             shown = target
             val view = app ?: return false
             // Above the page's own surface; the window's other views stay above both
             (view as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<SurfaceView>().forEach { it.setZOrderMediaOverlay(true) } }
             addView(view, 0)
         }
-        val k = (width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) / 1920f
-        val x = v.getInt("x"); val w = v.getInt("w")
+        val bounds = bounds(v)
         want = v
-        val p = LayoutParams((w * k).toInt(), LayoutParams.MATCH_PARENT).apply { leftMargin = (x * k).toInt() }
+        val p = LayoutParams(bounds.width(), bounds.height()).apply { leftMargin = bounds.left }
         val now = app!!.layoutParams as? LayoutParams
-        val moved = now == null || now.width != p.width || now.leftMargin != p.leftMargin
+        val moved = now == null || now.width != p.width || now.height != p.height || now.leftMargin != p.leftMargin
         if (moved) app!!.layoutParams = p
         if (open && !moved) { draw(""); tell("auto", v.getString("key")); return true }
         open = false; over.hide(); place(app!!, false)
@@ -254,11 +275,21 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         return true
     }
 
+    private fun scale(): Float = minOf(width / 1920f, height / 720f)
+
+    private fun bounds(v: JSONObject): android.graphics.Rect {
+        val k = scale()
+        val x = v.getInt("x")
+        return android.graphics.Rect((x * k).toInt(), 0, ((x + v.getInt("w")) * k).toInt(), (720 * k).toInt())
+    }
+
     private fun draw(waiting: String) {
         val v = want ?: return
-        val k = (width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) / 1920f
-        val x = v.getInt("x"); val w = v.getInt("w")
-        over.show(RectF(x * k, 0f, (x + w) * k, 720 * k), v.getBoolean("left"), v.getInt("round") * k, v.getBoolean("day"), v.optString("bubble"), k, waiting)
+        val k = scale()
+        // The embedded full-screen Activity receives touches before Gecko. Keep the restore
+        // control in the native overlay so it can bring the launcher back over that Activity.
+        val button = if (v.getInt("w") == 1920) "panel" else v.optString("bubble")
+        over.show(RectF(bounds(v)), v.getBoolean("left"), v.getInt("round") * k, v.getBoolean("day"), button, k, waiting)
     }
 
     /** Is there a picture yet? A surface without one gives nothing back, or one plain colour. */
@@ -300,7 +331,7 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         want = null; open = false; removeCallbacks(look)
         over.hide()
         app?.let { place(it, false) }
-        if (!phone()) { removeCallbacks(drop); postDelayed(drop, 3_000) }
+        if (shown?.packageName == Apps.ANDROID_AUTO.packageName && !phone()) { removeCallbacks(drop); postDelayed(drop, 3_000) }
     }
 
     private fun place(v: View, on: Boolean) {

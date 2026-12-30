@@ -58,6 +58,8 @@ object EmbeddedApp {
                 // Not at the first layout: the surface is being created
                 val resized = or > ol && ob > ot
                 v.post { resize(v); if (resized && newSurfaceOnResize) newSurface(v) }
+            } else if (newSurfaceOnResize && (l != ol || t != ot)) {
+                v.post { moved(v) }
             }
         }
         val restart: () -> Unit = { tryStart(0) }

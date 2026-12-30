@@ -17,6 +17,7 @@ import app.mg4dash.energy.ConsumptionCurve
 import app.mg4dash.energy.ConsumptionEstimator
 import app.mg4dash.media.MediaHub
 import app.mg4dash.radio.RadioBridgeClient
+import app.mg4dash.system.Apps
 import app.mg4dash.system.BtAudio
 import app.mg4dash.system.Camera360
 import app.mg4dash.system.Log
@@ -40,6 +41,9 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
     private val prefs = Prefs(a)
     private val local = LocalMusic
     private var localScan: kotlinx.coroutines.Job? = null
+    @Volatile private var radioSelected = false
+    val navigation: ComponentName? get() = prefs.mapApp?.let(ComponentName::unflattenFromString)
+    @Volatile var linkConnected: Boolean? = null
 
     /** What is read from the car itself, apart from [CarBridge.state]; read every two seconds, off the main thread. */
     private data class Slow(
@@ -56,6 +60,7 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
     private var last = ""
 
     suspend fun run(scope: CoroutineScope) {
+        RadioBridgeClient.start(a)
         scope.launch { app.mg4dash.climate.CabinTemp.follow(a) { inside = it?.takeIf { t -> t.any(Char::isDigit) } } }
         scope.launch { while (isActive) { slow = withContext(Dispatchers.IO) { readSlow() }; delay(2_000) } }
         scope.launch { while (isActive) { withContext(Dispatchers.IO) { try { CarBridge.readSpeed() } catch (_: Exception) { null } }; push(); delay(350) } }
@@ -72,9 +77,9 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
     private fun <T> read(what: () -> T?): T? = try { what() } catch (_: Exception) { null }
 
     private fun readSlow(): Slow {
-        if (!BuildConfig.MOCK) when (val s = read { Projection.session(a) }) {
+        if (!BuildConfig.MOCK) when (val s = if (linkConnected == true) Projection.Session.Read(Apps.ANDROID_AUTO) else read { Projection.session(a) }) {
             is Projection.Session.Read -> projection = s.target
-            else -> {}
+            else -> if (linkConnected == false && projection == Apps.ANDROID_AUTO) projection = null
         }
         val volt = read { CarProps.getFloat(CarProps.BMS_PACK_VOL) }; val amp = read { CarProps.getFloat(CarProps.BMS_PACK_CRNT) }
         return Slow(
@@ -133,6 +138,9 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
             put("engine", Zorst.status() == Zorst.Status.RUNNING)
             put("cylinders", ENGINES.entries.firstOrNull { it.value == zorst?.engine }?.key ?: ""); put("engineVol", zorst?.volume?.takeIf { it in 0..200 } ?: 0)
             put("profiles", r.profiles?.let { p -> JSONObject().put("names", JSONArray(p.names)).put("first", p.first ?: "").put("note", p.note) } ?: JSONObject.NULL)
+            put("nav", navigation != null)
+            put("radioBand", RadioBridgeClient.state.value.band)
+            put("radioBridge", RadioBridgeClient.state.value.connected)
             put("media", media(music))
         }
     }
@@ -195,7 +203,12 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
 
     private fun media(music: LocalMusic.Snapshot?): JSONObject {
         val m = music?.now ?: MediaHub.now.value
-        val picked = if (music != null) "local" else MediaHub.currentSource() ?: m.packageName.orEmpty()
+        val r = RadioBridgeClient.state.value.takeIf { it.connected }
+        val picked = when {
+            music != null -> "local"
+            radioSelected && (BuildConfig.MOCK || r?.source == true) -> RADIO
+            else -> MediaHub.currentSource() ?: m.packageName.orEmpty()
+        }
         val src = when {
             picked.startsWith(RADIO) -> "radio"
             picked == USB -> "usb"
@@ -217,14 +230,18 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
         if (name != song || kotlin.math.abs(from - base) > 1_800) base = from
         song = name
         return JSONObject().apply {
-            put("src", src); put("title", m.title.ifEmpty { if (m.available) m.source else "Çalan bir şey yok" }); put("artist", m.artist)
-            put("playing", m.playing); put("seconds", length / 1000)
+            put("src", src)
+            val radio = r?.takeIf { src == "radio" }
+            put("title", radio?.name?.ifBlank { "Radyo" } ?: m.title.ifEmpty { if (m.available) m.source else "Çalan bir şey yok" })
+            put("artist", radio?.rt ?: m.artist)
+            put("playing", radio?.playing ?: m.playing)
+            put("seconds", length / 1000)
             if (length > 0) { if (m.playing) put("base", base) else put("at", m.positionMs / 1000) }
             put("colors", JSONArray(artColors.ifEmpty { PALETTE[Math.floorMod(name.hashCode(), PALETTE.size)] }))
             if (artId.isNotEmpty() && !m.artLogo) put("art", "car/art/$artId")
             val known = picked.isEmpty() || src != "bt" || picked == BT
             put("from", if (known) JSONObject.NULL else "${m.source} uygulamasından çalıyor")
-            put("stations", if (src == "radio") stations() else JSONArray())
+            put("stations", if (radio != null) stations() else JSONArray())
             if (music != null) {
                 put("tracks", music.tracks)
                 put("track", music.index)
@@ -234,7 +251,12 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
 
     private fun stations(): JSONArray {
         val r = RadioBridgeClient.state.value
-        val list = r.lists[RadioBridgeClient.listTypeFor(r.band, false)].orEmpty().ifEmpty { r.currentList() }.ifEmpty { r.favListForBand() }
+        val all = r.lists[RadioBridgeClient.listTypeFor(r.band, false)].orEmpty()
+        val fav = r.favListForBand()
+        val current = RadioBridgeClient.StationItem(band = r.band, khz = r.khz, sid = r.sid, eid = r.eid,
+            index = r.index, name = r.name, ensemble = r.ensemble, favorite = r.favorite)
+        val list = (fav + all + listOfNotNull(current.takeIf { r.khz > 0 || r.sid > 0 }))
+            .distinctBy { listOf(it.band.toLong(), it.khz.toLong(), it.sid, it.eid.toLong()) }
         val tr = java.util.Locale("tr", "TR")
         return JSONArray(list.map { i ->
             val freq = if (i.sid > 0L) i.ensemble.ifEmpty { "DAB" } else if (i.khz > 0) (if (i.khz >= 30_000) String.format(tr, "%.1f MHz", i.khz / 1000f) else "${i.khz} kHz") else i.ensemble
@@ -316,11 +338,15 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
 
     fun play(want: Boolean) {
         if (local.selected) local.play(want)
+        else if (radioSelected && RadioBridgeClient.state.value.connected) { if (want) RadioBridgeClient.play() else RadioBridgeClient.pause() }
         else if (MediaHub.now.value.playing != want) MediaHub.playPause()
     }
 
     fun source(src: String, scope: CoroutineScope) {
         localScan?.cancel()
+        radioSelected = src == "radio"
+        RadioBridgeClient.viewing(radioSelected)
+        if (radioSelected) RadioBridgeClient.refreshActiveLists()
         if (src == "local") {
             local.select(a, say)
             localScan = scope.launch { local.setTracks(withContext(Dispatchers.IO) { local.scan() }) }
@@ -336,13 +362,28 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
     }
 
     fun skip(step: Int) {
-        if (local.selected) local.skip(step) else if (step > 0) MediaHub.next() else MediaHub.previous()
+        if (local.selected) local.skip(step)
+        else if (radioSelected && RadioBridgeClient.state.value.connected) { if (step > 0) RadioBridgeClient.next() else RadioBridgeClient.previous() }
+        else if (step > 0) MediaHub.next() else MediaHub.previous()
     }
 
     fun localTrack(index: Int) { if (local.selected) local.pick(index) }
 
     /** A rebuilt screen keeps the music; without this home there is nothing left to stop it with. */
-    fun destroy() { localScan?.cancel(); if (!prefs.designHome) local.close() }
+    fun destroy() { localScan?.cancel(); if (radioSelected) RadioBridgeClient.viewing(false); if (!prefs.designHome) local.close() }
+
+    fun tuneFrequency(band: String, value: Double) {
+        if (!RadioBridgeClient.state.value.connected) {
+            say("Frekans girmek için MG4Radio bağlantısı gerekli.")
+            return
+        }
+        when {
+            band == "fm" && value in 87.5..108.0 && value * 10 % 1 == 0.0 ->
+                RadioBridgeClient.tune(RadioBridgeClient.BAND_FM, (value * 1000).roundToInt())
+            band == "am" && value in 522.0..1620.0 && value % 9 == 0.0 ->
+                RadioBridgeClient.tune(RadioBridgeClient.BAND_AM, value.toInt())
+        }
+    }
 
     fun tune(id: String, favourite: Boolean) {
         val p = id.split(':'); if (p.size != 5) return

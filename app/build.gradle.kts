@@ -145,12 +145,28 @@ tasks.configureEach {
  * design/ is the source of the home screen: the same files the browser preview serves, without the renderer. The clips
  * are rendered locally and not in git; a build without them keeps MG4Dash's own home (DesignHome.packed).
  */
+val carDesignMedia = layout.buildDirectory.dir("generated/car-design-media")
+val encodeDesignMedia by tasks.registering(Exec::class) {
+    val source = rootProject.file("design/media")
+    val clips = fileTree(source) { include("*.mp4") }
+    val encoder = rootProject.file("design/encode-car-media.mjs")
+    inputs.files(clips).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(encoder)
+    outputs.dir(carDesignMedia)
+    onlyIf { !clips.isEmpty }
+    commandLine("node", encoder.absolutePath, source.absolutePath, carDesignMedia.get().asFile.absolutePath)
+}
 val packDesign by tasks.registering(Sync::class) {
     val design = rootProject.file("design")
+    dependsOn(encodeDesignMedia)
     into(layout.buildDirectory.dir("generated/design/design"))
     from(design) {
         include("index.html", "app.js", "car.js", "player.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css")
-        include("media/*.mp4", "media/*.webp", "media/anchors.json")
+        include("media/*.webp", "media/anchors.json")
+    }
+    from(carDesignMedia) {
+        into("media")
+        include { design.resolve("media/${it.name}").isFile }
     }
     val fonts = Regex("url\\((node_modules/[^)]+)\\)").findAll(design.resolve("fonts.css").readText()).map { it.groupValues[1] }.toList()
     val words = Regex("'([a-z0-9-]+)'").findAll(design.resolve("app.js").readText()).map { it.groupValues[1] }.toSet()
