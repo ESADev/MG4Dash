@@ -4,10 +4,22 @@ import { WELCOME_UI, OVERSCAN, HOME_Y } from './clips.js';
 import { tap } from './sound.js';
 import { car } from './car.js';
 import { Track } from './motion.js';
-import { SEAT, HELM, BATTERY_HEAT, PLAY, LOCK, FOG, STAR } from './pixel/icons.js';
+import { PIXEL, SKINS, setSkin } from './skin.js';
+// Pixel icons redraw the whole page on the grid: loaded only for that look
+const dots = PIXEL ? await import('./pixel/icons.js') : null;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const screen = $('#screen'), root = document.documentElement;
 const ic = (n, size, more = '') => `<span class="i ${more}" style="--i:url(node_modules/lucide-static/icons/${n}.svg)${size ? `;width:${size}px;height:${size}px` : ''}"></span>`;
+const svg = (cls, body) => `<svg class="s ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+// Icons with moving parts
+const waves = '<g class="waves"><path d="M15.5 4c-1 1 1 2 0 3s1 2 0 3"/><path d="M19.5 4c-1 1 1 2 0 3s1 2 0 3"/></g>';
+const SEAT_LINE = svg('seat', `<path d="M5.6 3.2c1.3-.5 2.7.2 3 1.500l1.9 8.300h5.800a2.2 2.2 0 0 1 2.2 2.200v1.800H9.200a3 3 0 0 1-2.9-2.300L4.3 5.600c-.2-1 .3-2 1.3-2.400Z"/><path d="M10 17v3.500M17 17v3.5"/>${waves}`);
+const HELM_LINE = svg('helm', '<circle cx="12" cy="12" r="9"/><path d="M3.4 10.500c5-1.7 12.2-1.7 17.2 0M9.5 14.5 7.3 19.600M14.5 14.500l2.2 5.1"/><path d="M9 10.200v2.300a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-2.3"/>');
+const BATTERY_HEAT_LINE = svg('battery-heat-symbol', '<rect x="2" y="6" width="17" height="12" rx="2"/><path d="M22 10v4"/><path class="battery-heat-coil" d="M5.5 12h1c.8-3 2-3 2.8 0s2 3 2.8 0 2-3 2.8 0h1.6"/>');
+const PLAY_LINE = svg('pp', '<path class="a"/><path class="b"/>');
+const LOCK_LINE = svg('lock', '<path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="3" y="11" width="18" height="11" rx="2"/>');
+const FOG_LINE = svg('fog', '<path d="M10 5C5.5 5 4 8.6 4 12s1.5 7 6 7ZM13 8h7M13 12h7M13 16h7M16.5 5.5c-1.4 1.6 1.4 2.4 0 4s1.4 2.4 0 4 1.4 2.4 0 4"/>');
+const [SEAT, HELM, BATTERY_HEAT, PLAY, LOCK, FOG] = dots ? [dots.SEAT, dots.HELM, dots.BATTERY_HEAT, dots.PLAY, dots.LOCK, dots.FOG] : [SEAT_LINE, HELM_LINE, BATTERY_HEAT_LINE, PLAY_LINE, LOCK_LINE, FOG_LINE];
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const tr = (n, d = 1) => n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -17,7 +29,7 @@ const at = (x, y, w, n, html, more = '') => `<div style="left:${x - 120}px;top:$
 const savedOutsideAt = Number(localStorage.getItem('outsideAt') ?? 5);
 const outsideC = () => car ? car.outsideC : 9;
 const outsidePrefix = '<span class="outside-prefix"><span data-v="outsideC"></span><span aria-hidden="true">–</span></span>';
-const S = { theme: 'Otomatik', page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', power: 'Normal', steer: 'Normal', pedal: 'Normal', sheet: false, regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
+const S = { theme: 'Otomatik', skin: PIXEL ? 'Piksel' : 'Normal', page: 'home', apps: false, split: false, connected: true, look: 'night', car: 'park', temp: 22, fan: 3, play: true, limit: 80, mode: 'Normal', power: 'Normal', steer: 'Normal', pedal: 'Normal', sheet: false, regen: 'Orta', side: 'media', song: 0, src: 'bt', music: false, soc: 78, speed: 0,
   stations: 'fav', tracks: 'all', current: 'Maksimum', chargeLock: false, paused: false, stock: false, hist: false, flip: true, sound: localStorage.getItem('sound') !== 'off',
   heatAt: clamp(Number(localStorage.getItem('heatAt')) || 35, 5, 100), outsideAt: clamp(Number.isFinite(savedOutsideAt) ? savedOutsideAt : 5, -20, 20), moving: false, fast: false, fastAt: clamp(Number(localStorage.getItem('fastAt')) || 100, 20, 150), scene: true,
   ac: true, oto: true, air: 1, arka: false, kd: 0, ks: 0, dir: false, serit: true, carp: true, hiz: false, kilit: true, sis: false, yuz: true, ayak: false, cam: false,
@@ -31,7 +43,7 @@ const chosenLook = () => THEMES[theme] ?? $('[name=look]:checked').value, setLoo
 setLook(chosenLook());
 let rate = 1;
 /** A small movement on one element; `scale`, `rotate` and `translate` leave its own transform alone. */
-const anim = (e, frames, ms, easing = 'cubic-bezier(.16,1,.3,1)', more) => { if (!e || reduced) return null; const a = e.animate(frames, { duration: ms, ...more, easing: `steps(${Math.max(1, Math.round(ms * 6 / 1000))}, end)` }); a.playbackRate = rate; return a; };
+const anim = (e, frames, ms, easing = 'cubic-bezier(.16,1,.3,1)', more) => { if (!e || reduced) return null; const a = e.animate(frames, { duration: ms, ...more, easing: PIXEL ? `steps(${Math.max(1, Math.round(ms * 6 / 1000))}, end)` : easing }); a.playbackRate = rate; return a; };
 
 // ── Pages ────────────────────────────────────────────────────────────────────
 // Title, artist, two colours and a light of the cover, seconds. A station has no length.
@@ -56,6 +68,7 @@ function nextSong(d) {
   const shown = shownSongs(), rows = shown.length ? shown : items().map((_, i) => i);
   return d > 0 ? rows.find((i) => i > S.song) ?? rows[0] : rows.findLast((i) => i < S.song) ?? rows.at(-1);
 }
+const STAR = dots?.STAR ?? '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.85 5.77 6.37.93-4.61 4.49 1.09 6.34L12 17.34l-5.7 2.99 1.09-6.34L2.78 9.5l6.37-.93z"/></svg>';
 const RAIL = [['home', 'house', 'Ana ekran'], ['climate', 'fan', 'Klima'], ['energy', 'zap', 'Enerji'], ['vehicle', 'car', 'Araç'], ['phone', 'phone', 'Telefon'], ['apps', 'layout-grid', 'Uygulamalar']];
 const play = `<button class="round" aria-label="Oynat ya da duraklat" data-a="play">${PLAY}</button>`;
 const skip = (d) => `<button class="round" aria-label="${d < 0 ? 'Önceki' : 'Sonraki'}" data-a="skip:${d}">${ic(d < 0 ? 'skip-back' : 'skip-forward')}</button>`;
@@ -178,8 +191,8 @@ $('#ui').innerHTML = `
   ${at(1100, 48, 772, 0, '<h2>Sürüş ekranı ayarları</h2>')}
   ${at(1100, 140, 772, 1, `<div class="energy-row">${key('scene', 'car', 'Sürüş animasyonu')}${key('sound', 'volume-2', 'Tuş sesi')}</div>`)}
   ${at(1100, 256, 772, 2, `<div class="energy-row">${key('profileKey', 'user', 'Profil düğmesi')}${key('engineKey', 'engine', 'Motor sesi düğmesi')}</div>`)}
-  ${at(1100, 372, 772, 2, `<div class="energy-row">${slide('fastAt', 'gauge', 'Hızlı sahne', 20, 150, 5)}${seg('theme', Object.keys(THEMES))}</div>`)}
-  ${at(1100, 478, 772, 3, `<div class="energy-row">${slide('heatAt', 'thermometer', 'Batarya ısıtma eşiği', 5, 100, 1)}${slide('outsideAt', 'thermometer-snowflake', 'Dış sıcaklık eşiği', -20, 20, 1)}</div>`)}
+  ${at(1100, 372, 772, 2, `<div class="energy-row">${seg('theme', Object.keys(THEMES))}${seg('skin', SKINS)}</div>`)}
+  ${at(1100, 478, 772, 3, `<div class="energy-row three">${slide('fastAt', 'gauge', 'Hızlı', 20, 150, 5)}${slide('heatAt', 'thermometer', 'Batarya ısıtma eşiği', 5, 100, 1)}${slide('outsideAt', 'thermometer-snowflake', 'Dış sıcaklık eşiği', -20, 20, 1)}</div>`)}
   ${at(1100, 584, 772, 3, `<div class="energy-row three"><button class="key" data-a="profileSheet" aria-expanded="false">${ic('user')}Profiller</button><button class="key" data-a="none:Tüm uygulamalar">${ic('layout-grid')}Uygulamalar</button><button class="key" data-a="none:MG4Dash ayarları">${ic('settings')}MG4Dash</button></div>`)}
   ${at(1100, 36, 772, 0, profileSheet(), 'z-index:2')}
 </section>
@@ -225,14 +238,23 @@ function paintFrequency() {
 
 // ── Android Auto, a stand-in at its real size ────────────────────────────────
 {
-  const block = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
-  let grid = block(-400, 0, 2100, 720, 'var(--land)') + block(1000, 520, 700, 240, 'var(--sea)') + block(580, 40, 180, 140, 'var(--park)');
-  for (let x = -370; x < 1700; x += 200) grid += block(x, 0, 20, 720, 'var(--road)');
-  for (let y = 100; y < 720; y += 140) grid += block(-400, y, 2100, 20, 'var(--road)');
-  // The route goes up and to the right in steps
-  const route = [[820, 560, 40, 200], [820, 530, 80, 30], [860, 380, 40, 150], [860, 350, 110, 30], [940, 230, 40, 120], [940, 200, 780, 30]].map((r) => block(...r, '#3a7fc4')).join('');
-  const arrow = [[830, 510, 20, 20], [820, 530, 40, 20], [810, 550, 60, 20], [800, 570, 20, 20], [860, 570, 20, 20]].map((r) => block(...r, '#ffffff')).join('');
-  $('#auto').innerHTML = `<svg class="map" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" overflow="visible" shape-rendering="crispEdges">${grid}${route}${arrow}</svg>
+  const map = () => {
+    const way = (d, w) => `<path d="${d}" fill="none" stroke="var(--road)" stroke-width="${w}"/>`;
+    let grid = '';
+    for (let k = -7; k < 16; k++) grid += way(`M${k * 170 - 200} 760 L${k * 170 + 190} -40`, k % 3 ? 10 : 20) + way(`M-400 ${k * 104 + 90} L1720 ${k * 104 - 180}`, k % 4 ? 8 : 18);
+    return `<svg class="map" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" overflow="visible"><rect x="-400" width="2100" height="720" fill="var(--land)"/><path d="M820 760 Q900 480 1720 380 V760Z" fill="var(--sea)"/><path d="M560 40l170-22 60 120-170 26z" fill="var(--park)"/>${grid}
+    <path d="M806 760 L846 545 L952 330 L1720 226" fill="none" stroke="#3f8cff" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"/><g transform="translate(846 545) rotate(16)"><circle r="40" fill="#3f8cff44"/><path d="M0-26 20 22 0 11-20 22Z" fill="#fff" stroke="#1d5fc4" stroke-width="3"/></g></svg>`;
+  }, blocks = () => {
+    const block = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
+    let grid = block(-400, 0, 2100, 720, 'var(--land)') + block(1000, 520, 700, 240, 'var(--sea)') + block(580, 40, 180, 140, 'var(--park)');
+    for (let x = -370; x < 1700; x += 200) grid += block(x, 0, 20, 720, 'var(--road)');
+    for (let y = 100; y < 720; y += 140) grid += block(-400, y, 2100, 20, 'var(--road)');
+    // The route goes up and to the right in steps
+    const route = [[820, 560, 40, 200], [820, 530, 80, 30], [860, 380, 40, 150], [860, 350, 110, 30], [940, 230, 40, 120], [940, 200, 780, 30]].map((r) => block(...r, '#3a7fc4')).join('');
+    const arrow = [[830, 510, 20, 20], [820, 530, 40, 20], [810, 550, 60, 20], [800, 570, 20, 20], [860, 570, 20, 20]].map((r) => block(...r, '#ffffff')).join('');
+    return `<svg class="map" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" overflow="visible" shape-rendering="crispEdges">${grid}${route}${arrow}</svg>`;
+  };
+  $('#auto').innerHTML = `${PIXEL ? blocks() : map()}
     <div class="card" style="left:40px;top:28px;width:430px;padding:26px 28px;background:#1b6b45;color:#fff"><div class="row">${ic('corner-up-right', 68)}<div><b style="font-size:44px;font-weight:600">250 m</b><br>Atatürk Caddesi</div></div></div>
     <div class="card" style="left:40px;top:470px;width:430px;padding:22px 28px"><div style="font-size:34px;font-weight:600">24 dk</div><span class="soft">17 km, varış <span data-v="eta"></span></span></div>
     <div class="card" style="left:0;right:0;top:624px;border-radius:0;height:96px;display:flex;align-items:center;gap:52px;padding:0 44px 0 56px">${['layout-grid', 'map', 'music', 'phone', 'mic'].map((i) => ic(i, 40)).join('')}<span style="margin-left:auto" class="soft aa-note">Android Auto (temsili)</span></div>
@@ -339,7 +361,7 @@ const mood = () => {
   if (list.dataset.key !== key) {
     // The rows come in one after another only for another list, not when a star changes this one
     const fresh = list.dataset.list !== `${S.src} ${filter}`; list.dataset.key = key; list.dataset.list = `${S.src} ${filter}`;
-    list.innerHTML = rows.map((i) => { const [n, who, a, b, c] = items()[i]; return `<div class="m-row"><button data-a="pick:${i}"><span class="chip" style="background:linear-gradient(150deg,${a} 0 50%,${b} 50% 75%)"><i style="background:${c}"></i></span><span class="title"><b>${esc(n)}</b><span class="soft">${esc(who)}</span></span><span class="eq"><i></i><i></i><i></i></span></button><button class="fav" data-a="fav:${i}">${STAR}</button></div>`; }).join('')
+    list.innerHTML = rows.map((i) => { const [n, who, a, b, c] = items()[i]; return `<div class="m-row"><button data-a="pick:${i}"><span class="chip" style="background:linear-gradient(150deg,${a}${PIXEL ? ' 0 50%' : ''},${b}${PIXEL ? ' 50%' : ''} 75%)"><i style="background:${c}"></i></span><span class="title"><b>${esc(n)}</b><span class="soft">${esc(who)}</span></span><span class="eq"><i></i><i></i><i></i></span></button><button class="fav" data-a="fav:${i}">${STAR}</button></div>`; }).join('')
       || '<p class="soft">Favori yok. Çalan öğeyi yıldızla ya da Tümü listesinden seç.</p>';
     if (fresh) $$('.m-row', list).forEach((e, i) => anim(e, [{ translate: '40px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], 520, undefined, { delay: 40 * i, fill: 'backwards' }));
   }
@@ -603,6 +625,7 @@ const DO = {
     S.flip = !S.flip;
     T.flip.to(S.flip ? 1 : 0, reduced ? 0 : 0.32);
   },
+  skin(name) { setSkin(name); },
   theme(name) { theme = S.theme = name; localStorage.setItem('theme', name); followLook(); },
   temp(d, b) { S.temp = clamp(S.temp + Number(d), 16, 28); bump($('.i', b), [{ scale: 1 }, { scale: 1.35 }, { scale: 1 }], 380); },
   play() { S.play = !S.play; },
@@ -800,10 +823,10 @@ let last = performance.now(), fxOn = false, songShown = '', shownWide = -1, show
 function layout() { const m = $('#music').style; m.left = S.split ? `${panelLeft()}px` : '120px'; m.width = `${S.split ? panelWidth() : 1800}px`; }
 function frame(now) {
   requestAnimationFrame(frame);
-  // The car's computer draws 30 even pictures a second rather than 60 uneven ones
-  // Six pictures a second, like the clips; thirty only while a finger moves the divider
-  if (now - last < (drag ? 32 : 160)) return;
-  const dt = Math.min(0.25, Math.max(0, now - last) / 1000) * rate, t = now / 1000; last = now;
+  // The car's computer draws 30 even pictures a second rather than 60 uneven ones.
+  // The pixel look draws six, like its clips; thirty only while a finger moves the divider
+  if (now - last < (PIXEL ? (drag ? 32 : 160) : car ? 30 : 0)) return;
+  const dt = Math.min(PIXEL ? 0.25 : car ? 0.1 : 0.05, Math.max(0, now - last) / 1000) * rate, t = now / 1000; last = now;
   for (const k in T) T[k].step(dt);
   if (drag?.moved) { T.wide.v += (drag.x - T.wide.v) * (1 - Math.exp(-dt * 28)); T.wide.to_ = T.wide.v; T.wide.k = null; }
   S.speed = T.speed.v; if (S.car === 'drive') pace();

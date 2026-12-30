@@ -146,27 +146,36 @@ tasks.configureEach {
  * are rendered locally and not in git; a build without them keeps MG4Dash's own home (DesignHome.packed).
  */
 val carDesignMedia = layout.buildDirectory.dir("generated/car-design-media")
-val encodeDesignMedia by tasks.registering(Exec::class) {
+val pixelDesignMedia = layout.buildDirectory.dir("generated/car-pixel-media")
+/** Both looks have their own clips: half-size videos, and the pixel strips beside them in media/pixel. */
+fun encoding(name: String, script: String, output: Provider<Directory>) = tasks.register<Exec>(name) {
     val source = rootProject.file("design/media")
     val clips = fileTree(source) { include("*.mp4", "*.webp") }
-    inputs.file(rootProject.file("design/pixel/spec.js"))
-    val encoder = rootProject.file("design/encode-car-media.mjs")
+    val encoder = rootProject.file("design/$script")
     inputs.files(clips).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(encoder)
-    outputs.dir(carDesignMedia)
+    inputs.file(rootProject.file("design/pixel/spec.js"))
+    outputs.dir(output)
     onlyIf { !clips.isEmpty }
-    commandLine("node", encoder.absolutePath, source.absolutePath, carDesignMedia.get().asFile.resolve("pixel").absolutePath)
+    // Nothing of an earlier encoding may stay behind in the package
+    doFirst { output.get().asFile.deleteRecursively() }
+    commandLine("node", encoder.absolutePath, source.absolutePath, output.get().asFile.absolutePath)
 }
+val encodeDesignMedia = encoding("encodeDesignMedia", "encode-car-media.mjs", carDesignMedia)
+val encodePixelMedia = encoding("encodePixelMedia", "encode-car-pixel.mjs", pixelDesignMedia)
 val packDesign by tasks.registering(Sync::class) {
     val design = rootProject.file("design")
-    dependsOn(encodeDesignMedia)
+    dependsOn(encodeDesignMedia, encodePixelMedia)
     into(layout.buildDirectory.dir("generated/design/design"))
     from(design) {
-        include("index.html", "app.js", "car.js", "player.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css", "pixel.css", "pixel.ttf", "pixel/spec.js", "pixel/icons.js")
+        include("index.html", "app.js", "car.js", "player.js", "player-video.js", "player-pixel.js", "skin.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css", "pixel.css", "pixel.ttf", "pixel/spec.js", "pixel/icons.js")
         include("media/anchors.json")
     }
     from(carDesignMedia) {
         into("media")
+    }
+    from(pixelDesignMedia) {
+        into("media/pixel")
         exclude("**/*.ppm")
     }
     val fonts = Regex("url\\((node_modules/[^)]+)\\)").findAll(design.resolve("fonts.css").readText()).map { it.groupValues[1] }.toList()

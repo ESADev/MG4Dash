@@ -229,6 +229,7 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
     private var want: JSONObject? = null
     private var open = false
     private var copyInFlight = false
+    private var covered = 0L
     private val sample = Bitmap.createBitmap(48, 18, Bitmap.Config.ARGB_8888)
     private val look = Runnable { look() }
 
@@ -266,6 +267,7 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         val moved = now == null || now.width != p.width || now.height != p.height || now.leftMargin != p.leftMargin
         if (moved) app!!.layoutParams = p
         if (open && !moved) { draw(); tell("auto", v.getString("key")); return true }
+        if (moved || open) covered = android.os.SystemClock.uptimeMillis()
         open = false; over.hide(); place(app!!, false)
         removeCallbacks(look); postDelayed(look, FIRST_LOOK_MS)
         return true
@@ -294,7 +296,7 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         val v = want ?: return
         if (open) return
         val surface = (app as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<SurfaceView>().firstOrNull() }
-        if (surface == null && BuildConfig.MOCK) { uncover(v.getString("key")); return }
+        if (surface == null && BuildConfig.MOCK && android.os.SystemClock.uptimeMillis() - covered >= CURTAIN_MS) { uncover(v.getString("key")); return }
         val again = { removeCallbacks(look); postDelayed(look, NEXT_LOOK_MS); Unit }
         if (surface == null || !surface.holder.surface.isValid || copyInFlight) { again(); return }
         val callbackHandler = handler ?: return
@@ -401,6 +403,8 @@ private class AutoField(private val a: AppCompatActivity, private val phone: () 
         const val FIRST_LOOK_MS = 120L
         const val NEXT_LOOK_MS = 150L
         const val SETTLE_MS = 230L
+        /** The stand-in has no picture to wait for: its curtain stays this long, about as long as a phone takes. */
+        const val CURTAIN_MS = 700L
         // Lucide's arrow-left-right and columns-2, as on the page
         val SWAP: Path = androidx.core.graphics.PathParser.createPathFromPathData("M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4")
         val PANEL: Path = androidx.core.graphics.PathParser.createPathFromPathData("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 3v18")

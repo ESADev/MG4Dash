@@ -45,3 +45,36 @@
 /* Covers and washes: hard bands */
 [data-look] #screen .player,[data-look] #screen .mini{background:var(--fill)}
 #screen .bar{height:16px;border:4px solid var(--edge)}
+/* Type sizes on the pixel font's own steps */
+h2{font-size:32px}
+.big{font-size:96px}
+.big small{font-size:32px}
+[data-a=profile]>span:not(.i){font-size:24px}
+#screen .charge-tools .key{font-size:24px}
+.charge-actions b{font-size:32px}
+.charge-editor .slide>span{font-size:24px}
+.title b{font-size:32px}
+.auto b{font-size:32px}
+.auto small{font-size:24px}
+.pressure{font-size:40px}
+.aux b{font-size:32px}
+.energy-head b{font-size:40px}
+.energy-head .kw{font-size:32px}
+.history b{font-size:32px}
+.m-info .title b{font-size:56px}
+.m-info .title span{font-size:32px}
+.m-list .title b{font-size:24px}
+.frequency output{font-size:32px}
+@container music (max-width:1200px){.m-info .title b{font-size:32px}}
+@container music (width < 480px){.m-top .soft{font-size:24px}}
+@container music (width < 480px){.m-info .title b{font-size:32px}}
+.sheet-head b{font-size:32px}
+#side .side-clock{font-size:56px}
+#side .plug-info{font-size:24px}
+.plug-info b{font-size:32px}
+#side .line .swap{font-size:40px}
+.mini .title b{font-size:32px}
+.mini .temp{font-size:40px}
+@container (width < 480px){#side .line>.soft{font-size:24px}}
+.stock-preview h2{font-size:40px}
+.slide-heatAt,.slide-outsideAt{font-size:24px}

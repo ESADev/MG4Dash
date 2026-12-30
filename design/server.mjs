@@ -58,7 +58,7 @@ http.createServer(async (req, res) => {
       await render(req, url);
       return end(200, 'text/plain', 'ok');
     }
-    if (url.pathname === '/media/list.json') return end(200, types['.json'], JSON.stringify((await readdir(path.join(root, 'media'))).filter((f) => /\.(mp4|webp)$/.test(f))));
+    if (url.pathname === '/media/list.json') return end(200, types['.json'], JSON.stringify((await readdir(path.join(root, 'media'))).filter((f) => /\.(mp4|webp)$/.test(f) && f !== 'welcome-mask.mp4')));
     if (url.pathname === '/monitor') {
       const p = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'monitor.ps1')], { stdio: ['ignore', 'pipe', 'ignore'] });
       return end(200, types['.json'], (await body(p.stdout)).toString().trim() || '[]');
