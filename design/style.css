@@ -431,6 +431,8 @@ h2{margin:0;font-size:34px;font-weight:600}
 .key.battery-heat{transition:opacity .18s,translate .18s}
 .key.battery-heat[data-cold-charge]{color:var(--wash-ink)!important}
 .key.battery-heat[data-warning]{color:var(--wash-ink)!important}
+.battery-heat-symbol{color:var(--ink)}
+.battery-heat-coil{stroke:var(--wash-ink);stroke-width:1.7}
 .battery-heat .heat-warning,.battery-heat[data-warning] .battery-heat-symbol{display:none}
 .battery-heat[data-warning] .heat-warning{display:inline-block}
 .key.battery-heat[inert]{opacity:0;translate:0 8px;pointer-events:none}

@@ -12,7 +12,7 @@ const svg = (cls, body) => `<svg class="s ${cls}" viewBox="0 0 24 24" fill="none
 const waves = '<g class="waves"><path d="M15.5 4c-1 1 1 2 0 3s1 2 0 3"/><path d="M19.5 4c-1 1 1 2 0 3s1 2 0 3"/></g>';
 const SEAT = svg('seat', `<path d="M5.6 3.2c1.3-.5 2.7.2 3 1.500l1.9 8.300h5.800a2.2 2.2 0 0 1 2.2 2.200v1.800H9.200a3 3 0 0 1-2.9-2.300L4.3 5.600c-.2-1 .3-2 1.3-2.400Z"/><path d="M10 17v3.500M17 17v3.5"/>${waves}`);
 const HELM = svg('helm', '<circle cx="12" cy="12" r="9"/><path d="M3.4 10.500c5-1.7 12.2-1.7 17.2 0M9.5 14.5 7.3 19.600M14.5 14.500l2.2 5.1"/><path d="M9 10.200v2.300a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-2.3"/>');
-const BATTERY_HEAT = svg('battery-heat-symbol', '<rect x="2" y="11" width="17" height="10" rx="2"/><path d="M22 14v4M7 8c-2-2 2-4 0-6m4 6c-2-2 2-4 0-6m4 6c-2-2 2-4 0-6"/>');
+const BATTERY_HEAT = svg('battery-heat-symbol', '<rect x="2" y="6" width="17" height="12" rx="2"/><path d="M22 10v4"/><path class="battery-heat-coil" d="M5.5 12h1c.8-3 2-3 2.8 0s2 3 2.8 0 2-3 2.8 0h1.6"/>');
 const PLAY = svg('pp', '<path class="a"/><path class="b"/>');
 const LOCK = svg('lock', '<path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="3" y="11" width="18" height="11" rx="2"/>');
 const FOG = svg('fog', '<path d="M10 5C5.5 5 4 8.6 4 12s1.5 7 6 7ZM13 8h7M13 12h7M13 16h7M16.5 5.5c-1.4 1.6 1.4 2.4 0 4s1.4 2.4 0 4 1.4 2.4 0 4"/>');
