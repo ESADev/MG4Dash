@@ -5,8 +5,8 @@ plugins {
     id("com.android.application")
 }
 
-val nativeDashboardOnly = providers.gradleProperty("nativeDashboardOnly").isPresent
-val nativeCarCandidate = nativeDashboardOnly && providers.gradleProperty("nativeCarCandidate").isPresent
+val geckoReference = providers.gradleProperty("geckoDashboardReference").isPresent ||
+    providers.gradleProperty("nativeAppsPilot").isPresent
 
 android {
     namespace = "app.mg4dash"
@@ -78,8 +78,8 @@ android {
 
     // The design's page and its rendered clips, packed as they are (packDesign below)
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/design").get().asFile)
-    sourceSets.getByName("main").kotlin.srcDir(if (nativeDashboardOnly) "src/nativeDashboard/kotlin" else "src/geckoDashboard/kotlin")
-    sourceSets.getByName("testEmulator").kotlin.srcDir(if (nativeDashboardOnly) "src/testNativeDashboard/kotlin" else "src/testGeckoDashboard/kotlin")
+    sourceSets.getByName("main").kotlin.srcDir(if (geckoReference) "src/geckoDashboard/kotlin" else "src/nativeDashboard/kotlin")
+    sourceSets.getByName("testEmulator").kotlin.srcDir(if (geckoReference) "src/testGeckoDashboard/kotlin" else "src/testNativeDashboard/kotlin")
 
     packaging { jniLibs { useLegacyPackaging = true } }
 
@@ -121,14 +121,6 @@ android {
     }
 }
 
-androidComponents.beforeVariants { variant ->
-    val emulatorDebug = variant.buildType == "debug" && ("target" to "emulator") in variant.productFlavors
-    val carRelease = nativeCarCandidate && variant.buildType == "release" && ("target" to "car") in variant.productFlavors
-    if (nativeDashboardOnly && !emulatorDebug && !carRelease) {
-        variant.enable = false
-    }
-}
-
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.8.0")
@@ -138,7 +130,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.4")
     // The browser engine that draws design/ as the home screen (design/DesignHome.kt). 144 is the last one checked that
     // builds with compileSdk 34; one architecture each: the head unit's, and the emulator's
-    if (!nativeDashboardOnly) {
+    if (geckoReference) {
         "carImplementation"("org.mozilla.geckoview:geckoview-arm64-v8a:144.0.20251027123126")
         "emulatorImplementation"("org.mozilla.geckoview:geckoview-x86_64:144.0.20251027123126")
     }
@@ -187,7 +179,7 @@ val packDesign by tasks.registering(Sync::class) {
     dependsOn(encodeDesignMedia, encodePixelMedia)
     into(layout.buildDirectory.dir("generated/design/design"))
     from(design) {
-        if (!nativeDashboardOnly) {
+        if (geckoReference) {
             include("index.html", "app.js", "car.js", "player.js", "player-video.js", "player-pixel.js", "skin.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css", "pixel.css", "pixel.ttf", "pixel/spec.js", "pixel/icons.js")
         }
         include("media/anchors.json", "pixel.ttf")
@@ -199,7 +191,7 @@ val packDesign by tasks.registering(Sync::class) {
         into("media/pixel")
         exclude("**/*.ppm")
     }
-    if (!nativeDashboardOnly) {
+    if (geckoReference) {
         val fonts = Regex("url\\((node_modules/[^)]+)\\)").findAll(design.resolve("fonts.css").readText()).map { it.groupValues[1] }.toList()
         val words = Regex("'([a-z0-9-]+)'").findAll(design.resolve("app.js").readText()).map { it.groupValues[1] }.toSet()
         from(design) { include(fonts); include(words.map { "node_modules/lucide-static/icons/$it.svg" }) }

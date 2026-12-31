@@ -8,7 +8,7 @@ Araç birimi Android 9 ve ARM64 kullanıyor. Görsel referans, `89bea932` kaynak
 
 İlk dilim normal görünümdeki Uygulamalar paneli. `-PnativeAppsPilot`, yalnız debug derlemesinde yerel paneli açar. Soldaki gezinme şeridi, ortak ekran durumu ve diğer ekranlar bu pilotta Gecko'da çalışır. Kurulu uygulamaları açan yerel panel, `DesignCar.launch` üzerinden aynı `ComponentName`, görev bayrakları ve arama ekranı korumasını kullanır. Sabit kısayollar geçiş süresince mevcut tasarımın eylemlerini çağırır. Piksel görünümünün ve Android Auto bölünmüş panelinin Uygulamalar davranışı bu dilimde mevcut ekranda kalır.
 
-`-PnativeDashboardOnly` yerel önizlemeyi açar. Ortak `DashboardHome` sözleşmesi `MainActivity` yaşam döngüsünü ve Home intent’ini etkin arayüze bağlar. Bu varyant Gecko bağımlılıklarını, Gecko kaynak dizinini ve launcher’ın HTML/JS paketini dışarıda bırakır. Normal Gradle hedefi Gecko arayüzünü kullanmaya devam eder. Yerel bir ARM64 araç adayı için ayrıca `-PnativeCarCandidate` verilebilir.
+Normal Gradle derlemesi yerel launcher’ı paketler. Ortak `DashboardHome` sözleşmesi `MainActivity` yaşam döngüsünü ve Home intent’ini etkin arayüze bağlar. Gecko bağımlılıkları ve launcher HTML/JS dosyaları yalnızca açıkça seçilen `-PgeckoDashboardReference` karşılaştırma derlemesine girer.
 
 ## Windows’ta önizlemeyi derleme
 
@@ -16,9 +16,9 @@ Kök çalışma alanındaki `restore-local-files.ps1` ile `design/media` dosyala
 
 ```powershell
 .\gradlew.bat :app:assembleEmulatorDebug
+.\gradlew.bat :app:assembleCarRelease
+.\gradlew.bat -PgeckoDashboardReference :app:assembleEmulatorDebug
 .\gradlew.bat -PnativeAppsPilot :app:assembleEmulatorDebug
-.\gradlew.bat -PnativeDashboardOnly :app:assembleEmulatorDebug
-.\gradlew.bat -PnativeDashboardOnly -PnativeCarCandidate :app:assembleCarRelease
 ```
 
 APK yolu `app/build/outputs/apk/emulator/debug/app-emulator-debug.apk`. Emülatör paket kimliği `app.mg4dash.emu`. Yerel önizleme için `home-day.webp` ve `home-night.webp` ana ekran görselleri pakette bulunmalı. Geçiş pilotu ve Gecko referansı normal Gecko tasarım medyasını kullanır.
@@ -58,7 +58,7 @@ API 28 önizlemesinde Klima, Enerji, Araç, medya ve ayarlar sırasıyla yerel g
 
 Normal sahnelerde MP4 ve WebP, Piksel sahnelerinde paketlenen 6 FPS sprite’lar yerel olarak oynatılır. Piksel görünümünde yazı tipi ve nötr renkler uygulanır. Özgün Piksel ikonları, geçiş maskeleri ve bazı köşeler hâlâ birebir değil. Android Auto yan panelinde arka plan ve şarj araçları var. Arka plan kadrajı yaklaşık, yüzey geçiş perdesi eksik. Profil seçimleri okunur ve çağrılır. Yerel profil düzenleyicisinde ikon seçenekleri metinle gösterilir. Motor sesi ve medya sayfasındaki bazı ikon ve animasyonlar görsel inceleme gerektiriyor.
 
-Yükseltme okuması API 28’de doğrulanan `mozilla/<profil>/storage/default/http+++localhost+18792/ls/data.sqlite` yapısını kullanır. Varsayılan profil `profiles.ini` dosyasından seçilir. Sabit port sırasındaki ilk var olan origin kullanılır. Uygulama yalnızca bilinen ayarları okur ve yerel düzenlemelerin üzerine yazmaz. Gecko’nun UTF-8/yerel UTF-16 ve raw Snappy biçimleri desteklenir. [Mozilla LSValue](https://raw.githubusercontent.com/mozilla/gecko-dev/master/dom/localstorage/LSValue.cpp) · [Snappy biçimi](https://github.com/google/snappy/blob/main/format_description.txt)
+Yükseltme okuması API 28’de doğrulanan `mozilla/<profil>/storage/default/http+++localhost+18792/ls/data.sqlite` yapısını kullanır. Varsayılan profil `profiles.ini` dosyasından seçilir. 18792–18796 aralığında farklı değerler içeren ayarlar için etkin köken doğrulanamadığından yerel varsayılan veya önceden kaydedilmiş tercih kullanılır. Gecko’nun UTF-8/yerel UTF-16 ve raw Snappy biçimleri desteklenir. [Mozilla LSValue](https://raw.githubusercontent.com/mozilla/gecko-dev/master/dom/localstorage/LSValue.cpp) · [Snappy biçimi](https://github.com/google/snappy/blob/main/format_description.txt)
 
 API 28’de Gecko’daki `Koyu` tercihi yazıldı ve yerel APK aynı paket üzerine veri silmeden kuruldu. Yerel ayar dosyasında `Koyu` ve aktarım işareti görüldü. Emülatörde Android Auto bölmesi açıldı, bölücü sürüklendi, yüzey karşı tarafa alındı ve Back ana ekrana döndü. Önceki derlemede şarj sınırı düzenleyicisi açıldı. Kanıt kareleri `scratch/native-dash/wave2-*-*.png` altında. Android Auto testinde mock yüzey kullanıldı.
 
@@ -67,5 +67,13 @@ Güncel emülatör APK’sı `scratch/native-dash/native-wave2-final-emulator.ap
 ARM64 aday `scratch/native-dash/MG4Dash-native-9980dd87-device-candidate.apk`. `assembleCarRelease` lint ve R8 ile tamamlandı. APK’da Gecko motoru, DEX adları ve launcher HTML dosyası bulunmadı. v1/v2 imzaları ve kök çalışma alanında belgelenen platform sertifikası doğrulandı. `app.mg4dash`, `versionCode=382`, `minSdk=28` ve `arm64-v8a` mevcut USB APK’sıyla eşleşir. SHA-256 `a01d75ccaf7e0d71e7204c245ec7a1ebd48d360e46e474036ee3b62f244d2736`. Aday fiziksel araca kurulmadı.
 
 Güncel adayın emülatör karşılığında, aynı 40 saniyelik bekleme ve üç örnekle Gecko **526,96 MiB / %9,356 CPU**, yerel **74,28 MiB / %5,046 CPU** ölçüldü. Her iki APK ile Hesap Makinesi açıldı ve Home intent’iyle launcher’a dönüldü. Ham veriler `scratch/native-dash/wave2-matched-*` altında. `GeckoDashboardPreferencesImportTest`, Türkçe UTF-8, eşleşmemiş UTF-16 birimi, örtüşen Snappy kopyası ve bozuk ya da büyük girdilerin reddini doğruladı.
+
+## Araçta denenecek aday
+
+Varsayılan derleme yerel launcher’ı içeriyor. Android Auto perdesi ilk kareyi kontrol ediyor ve beş saniye sonunda yüzeyi gösteriyor. Emülatörde simüle bölme, ana ekrandaki fan sürüklemesi ve Normal/Piksel ekranları sınandı. Gerçek telefonun yeniden bağlanması ve araçta şarj komutları fiziksel doğrulama gerektiriyor. Android Auto köşe maskesi düz renk kullanıyor. Bazı Piksel panellerinde renk ve kenar ayrıntıları, sahne geçişlerinde ise maske ve çapraz solma referanstan farklı.
+
+Son testte API 28 emülatöründe 40 saniye sonra alınan üç örneğin ortalaması Gecko’da **526,43 MiB / %10,194 CPU**, yerel adayda **73,86 MiB / %5,441 CPU**. Her iki APK uygulama açılışı ve Home dönüşü senaryosundan geçti. Ham ölçümler `scratch/native-dash/release-matched-*`, ekranlar `scratch/native-dash/native-final-*.png` altında. Ayar kodlaması testleri tekrar geçti.
+
+Araç paketi `scratch/native-dash/MG4Dash-native-car-review.apk`. SHA-256 `2f263142bef7f9f44da8d01550ab6503ff359a808e6e9c34567b5a7329fe9df6`. Lint, R8, v1/v2 platform imzaları, `app.mg4dash` paket kimliği, `versionCode=382`, API 28 ve ARM64 doğrulandı. APK’da Gecko motoru, DEX sınıfları ve tarayıcı launcher dosyaları bulunmadı. Bu APK araç üzerinde kurulup test edilmeyi bekliyor.
 
 Pilot Barlow 500/600 yazı tiplerini `design/package-lock.json` içindeki Fontsource paketinin Latin ve Latin Extended alt kümelerinden SFNT biçimine dönüştürerek kullanır (`licenses/Barlow-OFL.txt`). Kısayol simgeleri tasarımın kullandığı aynı Lucide şekilleridir (`licenses/lucide-ISC.txt`).

@@ -22,7 +22,6 @@ internal class NativeScene(context: Context) : FrameLayout(context) {
     private var released = false
     private var pending: Request? = null
     private var decoded: Bitmap? = null
-    private var videoStarted = false
     private var prepared = false
 
     private class Request(
@@ -76,7 +75,7 @@ internal class NativeScene(context: Context) : FrameLayout(context) {
                 } else if (bitmap != null) {
                     decoded?.recycle()
                     decoded = bitmap
-                    if (request.clip == null || videoStarted || request.finished) applyDecoded()
+                    if (request.clip == null || request.finished) applyDecoded()
                 }
             }
         }
@@ -110,9 +109,9 @@ internal class NativeScene(context: Context) : FrameLayout(context) {
             }
             media.setOnInfoListener { _, what, _ ->
                 if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && pending === request && player === media) {
-                    videoStarted = true
-                    applyDecoded()
+                    video.alpha = 0f
                     video.bringToFront()
+                    video.animate().alpha(1f).setDuration(200).start()
                 }
                 false
             }
@@ -142,8 +141,9 @@ internal class NativeScene(context: Context) : FrameLayout(context) {
     }
 
     private fun stopPlayer() {
+        video.animate().cancel()
+        video.alpha = 1f
         still.bringToFront()
-        videoStarted = false
         prepared = false
         player?.release()
         player = null

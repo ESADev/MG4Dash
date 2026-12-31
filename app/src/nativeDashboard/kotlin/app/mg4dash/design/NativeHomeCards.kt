@@ -86,11 +86,11 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
         text(canvas, date, 168f, 143f, 24f, soft)
         val distance = range?.toString() ?: "–"
         text(canvas, distance, 168f, 324f, 104f, ink)
-        paint.typeface = regular
+        paint.typeface = if (pixel) pixelFont else regular
         paint.textSize = 104f
         text(canvas, "km", 168f + paint.measureText(distance) + 9f, 324f, 34f, ink)
         val socText = soc?.let { "%$it" } ?: "%–"
-        paint.typeface = regular; paint.textSize = 24f
+        paint.typeface = if (pixel) pixelFont else regular; paint.textSize = 24f
         text(canvas, socText, 498f - paint.measureText(socText), 381f, 24f, ink)
         rect(canvas, 168f, 398f, 330f, 10f, 5f, track)
         val socColor = Color.parseColor(if (day) "#0cc466" else "#5fd49a")
@@ -101,15 +101,19 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
         rect(canvas, 1440f, 36f, 432f, 112f, 30f, autoFill)
         text(canvas, "Android Auto", 1532f, 91f, 30f, autoInk, medium)
         text(canvas, if (connected) "Telefon bağlı" else "Telefon bağlı değil", 1532f, 121f, 22f, autoInk)
-        paint.color = autoInk; paint.style = Paint.Style.STROKE; paint.strokeWidth = 3.5f
-        canvas.drawRoundRect(1479f, 73f, 1501f, 111f, 3f, 3f, paint)
-        paint.style = Paint.Style.FILL; canvas.drawCircle(1490f, 104f, 1.5f, paint)
+        if (pixel) {
+            NativePixelIcons.draw(canvas, "smartphone", 1466f, 68f, 48f, autoInk)
+        } else {
+            paint.color = autoInk; paint.style = Paint.Style.STROKE; paint.strokeWidth = 3.5f
+            canvas.drawRoundRect(1479f, 73f, 1501f, 111f, 3f, 3f, paint)
+            paint.style = Paint.Style.FILL; canvas.drawCircle(1490f, 104f, 1.5f, paint)
+        }
 
         rect(canvas, 1440f, 172f, 432f, 388f, 30f, if (day) Color.rgb(231, 234, 240) else Color.rgb(33, 38, 48))
         val artwork = RectF(1472f, 204f, 1607f, 339f)
         val saved = canvas.save()
-        val clip = Path().apply { addRoundRect(artwork, 18f, 18f, Path.Direction.CW) }
-        canvas.clipPath(clip)
+        if (pixel) canvas.clipRect(artwork)
+        else canvas.clipPath(Path().apply { addRoundRect(artwork, 18f, 18f, Path.Direction.CW) })
         if (cover != null) {
             cover!!.setBounds(artwork.left.toInt(), artwork.top.toInt(), artwork.right.toInt(), artwork.bottom.toInt())
             cover!!.draw(canvas)
@@ -131,6 +135,20 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
             super.onDraw(canvas)
             if (name == "auto" || name == "music") return
             val foreground = if (day) Color.rgb(28, 29, 31) else Color.rgb(239, 239, 240)
+            if (pixel) {
+                if (name == "play") {
+                    rect(canvas, 0f, 0f, 100f, 100f, 0f, foreground)
+                    NativePixelIcons.draw(canvas, if (playing) "pause" else "play", 26f, 26f, 48f,
+                        if (day) Color.WHITE else Color.rgb(28, 29, 31))
+                } else {
+                    val left = name == "previous"
+                    if (left) { canvas.save(); canvas.translate(100f, 0f); canvas.scale(-1f, 1f) }
+                    NativePixelIcons.draw(canvas, "play", 26f, 26f, 48f, foreground)
+                    rect(canvas, 68f, 34f, 4f, 32f, 0f, foreground)
+                    if (left) canvas.restore()
+                }
+                return
+            }
             if (name == "play") {
                 paint.color = foreground; paint.style = Paint.Style.FILL; canvas.drawCircle(50f, 50f, 50f, paint)
                 paint.color = if (day) Color.WHITE else Color.rgb(28, 29, 31)

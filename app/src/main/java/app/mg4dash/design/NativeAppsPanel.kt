@@ -27,6 +27,7 @@ internal class NativeAppsPanel(context: Context, private val dispatch: (String) 
     data class Entry(val label: String, val icon: Drawable?)
     private val stage = FrameLayout(context)
     private var day = false
+    private var pixel = false
     private var connected = false
     private var all = false
     private var entries: List<Entry> = emptyList()
@@ -54,13 +55,14 @@ internal class NativeAppsPanel(context: Context, private val dispatch: (String) 
         visibility = GONE
     }
 
-    fun render(open: Boolean, day: Boolean, connected: Boolean, all: Boolean, installed: List<Entry>) {
+    fun render(open: Boolean, day: Boolean, connected: Boolean, all: Boolean, installed: List<Entry>, pixel: Boolean = false) {
         visibility = if (open) VISIBLE else GONE
         if (!open) return
-        if (stage.childCount != 0 && this.day == day && this.connected == connected && this.all == all && entries == installed) return
+        if (stage.childCount != 0 && this.day == day && this.connected == connected && this.all == all && entries == installed && this.pixel == pixel) return
         this.day = day
         this.connected = connected
         this.all = all
+        this.pixel = pixel
         this.entries = installed.toList()
         buildPanel()
     }
@@ -100,7 +102,7 @@ internal class NativeAppsPanel(context: Context, private val dispatch: (String) 
     private fun place(parent: FrameLayout, view: View, x: Int, y: Int, w: Int, h: Int) {
         parent.addView(view, LayoutParams(w, h).apply { leftMargin = x; topMargin = y })
     }
-    private fun shape(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
+    private fun shape(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = if (pixel) 0f else radius }
     private fun interactive(color: Int, radius: Float): Drawable = StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_pressed), shape(if (day) 0xffcccccc.toInt() else 0xff444444.toInt(), radius))
         addState(intArrayOf(android.R.attr.state_focused), shape(if (day) 0xffcccccc.toInt() else 0xff555555.toInt(), radius))
@@ -116,7 +118,9 @@ internal class NativeAppsPanel(context: Context, private val dispatch: (String) 
     }
     private fun buildPanel() {
         stage.removeAllViews()
-        stage.setBackgroundColor(Color.parseColor(if (day) "#e3e3e3" else "#101010"))
+        stage.setBackgroundColor(Color.parseColor(if (pixel) {
+            if (day) "#cfd5e1" else "#0d0e14"
+        } else if (day) "#e3e3e3" else "#101010"))
         place(stage, text("Uygulamalar", 34f, bold = true).apply { gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT }, 64, 48, 500, 76)
         listOf("Kısayollar", "Tümü").forEachIndexed { index, label ->
             val selected = (index == 1) == all
@@ -154,7 +158,10 @@ internal class NativeAppsPanel(context: Context, private val dispatch: (String) 
             if (all) {
                 val icon = ImageView(context).apply { setImageDrawable(entries[index].icon); scaleType = ImageView.ScaleType.FIT_CENTER }
                 place(iconBox, icon, 18, 18, 68, 68)
-            } else place(iconBox, AppIcon(context, index, ink), 29, 29, 46, 46)
+            } else {
+                val size = if (pixel) 48 else 46
+                place(iconBox, AppIcon(context, index, ink, pixel), (104 - size) / 2, (104 - size) / 2, size, size)
+            }
             val iconY = if (all) 15 else 35
             place(cell, iconBox, (width - 104) / 2, iconY, 104, 104)
             place(cell, text(label, 24f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, 0, iconY + 122, width, 30)
@@ -163,9 +170,9 @@ internal class NativeAppsPanel(context: Context, private val dispatch: (String) 
     }
 
     // These paths and primitive coordinates are copied from lucide-static v1.96.0 (ISC).
-    private class AppIcon(context: Context, private val index: Int, color: Int) : View(context) {
+    private class AppIcon(context: Context, private val index: Int, private val color: Int, private val pixel: Boolean) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
+            this.color = this@AppIcon.color
             style = Paint.Style.STROKE
             strokeWidth = 2f
             strokeCap = Paint.Cap.ROUND
@@ -173,6 +180,12 @@ internal class NativeAppsPanel(context: Context, private val dispatch: (String) 
         }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            val glyph = when (index) { 0 -> "smartphone"; 3 -> "phone"; 8 -> "settings"; else -> null }
+            if (pixel && glyph != null && NativePixelIcons.draw(canvas, glyph, 0f, 0f, width.toFloat(), color)) return
+            if (pixel) {
+                NativePixelIcons.drawPaths(canvas, shapes[index], width.toFloat(), color)
+                return
+            }
             canvas.save()
             canvas.scale(width / 24f, height / 24f)
             shapes[index].forEach { canvas.drawPath(it, paint) }

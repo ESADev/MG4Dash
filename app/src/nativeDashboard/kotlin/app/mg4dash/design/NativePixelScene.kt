@@ -23,6 +23,7 @@ internal class NativePixelScene(context: Context) : View(context) {
     private var frames = 0
     private var frame = 0
     private var loop = false
+    private var playing = false
     private var finished: (() -> Unit)? = null
     private var startedAt = 0L
     private var elapsed = 0L
@@ -31,11 +32,12 @@ internal class NativePixelScene(context: Context) : View(context) {
     private var day = false
     private val tick = object : Runnable {
         override fun run() {
-            if (paused || released || sheet == null) return
+            if (paused || released || sheet == null || !playing) return
             val total = elapsed + SystemClock.uptimeMillis() - startedAt
             val index = (total * 6 / 1000).toInt()
             if (!loop && index >= frames) {
                 frame = frames - 1
+                playing = false
                 invalidate()
                 val callback = finished
                 finished = null
@@ -44,7 +46,9 @@ internal class NativePixelScene(context: Context) : View(context) {
             }
             frame = if (loop) index % frames else index
             invalidate()
-            postDelayed(this, 50)
+            // Wake at the next six-fps frame boundary, rather than polling at 20 fps.
+            val nextFrameAt = ((total * 6 / 1000 + 1) * 1000 + 5) / 6
+            postDelayed(this, (nextFrameAt - total).coerceAtLeast(1))
         }
     }
 
@@ -54,10 +58,7 @@ internal class NativePixelScene(context: Context) : View(context) {
         generation++
         val request = generation
         removeCallbacks(tick)
-        sheet?.recycle()
-        sheet = null
-        frames = 0
-        frame = 0
+        playing = false
         elapsed = 0
         this.day = day
         this.loop = loop
@@ -85,12 +86,15 @@ internal class NativePixelScene(context: Context) : View(context) {
                 if (released || request != generation) {
                     result?.recycle()
                 } else if (result == null) {
+                    // Retain the previous picture if this packaged asset cannot be decoded.
                     val callback = finished
                     finished = null
                     callback?.invoke()
                 } else {
                     sheet = result
                     frames = count
+                    frame = 0
+                    playing = clip != null
                     startedAt = SystemClock.uptimeMillis()
                     invalidate()
                     if (!paused && clip != null) post(tick)
@@ -102,21 +106,20 @@ internal class NativePixelScene(context: Context) : View(context) {
     fun pause() {
         if (paused || released) return
         paused = true
-        if (sheet != null) elapsed += SystemClock.uptimeMillis() - startedAt
+        if (playing && sheet != null) elapsed += SystemClock.uptimeMillis() - startedAt
         removeCallbacks(tick)
     }
     fun resume() {
         if (!paused || released) return
         paused = false
         startedAt = SystemClock.uptimeMillis()
-        if (sheet != null && (loop || finished != null)) post(tick)
+        if (sheet != null && playing) post(tick)
     }
     fun release() {
         if (released) return
         released = true
         generation++
         removeCallbacks(tick)
-        sheet?.recycle()
         sheet = null
         finished = null
         decoder.shutdown()

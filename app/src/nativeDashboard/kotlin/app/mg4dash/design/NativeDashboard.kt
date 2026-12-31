@@ -52,9 +52,11 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
     private var settings = preferences.read()
     private var profileChoices = preferences.profiles()
     private val settingsPanel = NativeSettingsPanel(activity, {
-        val reload = settings.pixel != it.pixel || settings.sound != it.sound
+        val reload = settings.pixel != it.pixel
+        val soundChanged = settings.sound != it.sound
         settings = it
         preferences.update(it)
+        if (soundChanged) setControlFeedback(root, it.sound)
         if (reload) activity.recreate() else render()
     }, ::settingsShortcut)
     private val profilesPanel = NativeDashboardProfilesPanel(activity, {
@@ -117,7 +119,7 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
     }
     private var artKey: String? = null
     private var cover: BitmapDrawable? = null
-    private var profileIndex = -1
+    private var profileIndex = 1
     private val clock = SimpleDateFormat("HH:mm", Locale.forLanguageTag("tr-TR"))
     private val date = SimpleDateFormat("d MMMM EEEE", Locale.forLanguageTag("tr-TR"))
 
@@ -163,6 +165,7 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
 
     private fun welcome() {
         opening = true
+        profileIndex = 1
         shownScene = null
         home()
         showScene("home", dayMode(), "welcome") { opening = false; render() }
@@ -183,12 +186,12 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
             scene.resume()
             scene.show(pose, day, clip, loop, done)
         }
-        if (!settings.sound) muteControlFeedback(root)
+        if (!settings.sound) setControlFeedback(root, false)
     }
 
-    private fun muteControlFeedback(view: View) {
-        view.isSoundEffectsEnabled = false
-        if (view is ViewGroup) for (index in 0 until view.childCount) muteControlFeedback(view.getChildAt(index))
+    private fun setControlFeedback(view: View, enabled: Boolean) {
+        view.isSoundEffectsEnabled = enabled
+        if (view is ViewGroup) for (index in 0 until view.childCount) setControlFeedback(view.getChildAt(index), enabled)
     }
 
     private fun carState(serialized: String) {
@@ -219,7 +222,10 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
             cards.render(day, clock.format(now), date.format(now), state.optInt("range", -1).takeIf { it >= 0 },
                 state.optInt("soc").takeIf { state.optBoolean("socKnown") }, state.optBoolean("aa"),
                 media.optString("title", "Çalan bir şey yok"), media.optString("artist"), playing, progress, cover, settings.pixel)
-            controls.render(day, state.put("profileKey", settings.profileKey).put("engineKey", settings.engineKey))
+            val profile = profileSlot(profileIndex)
+            controls.render(day, state.put("profileKey", settings.profileKey).put("engineKey", settings.engineKey)
+                .put("profileIcon", profile.icon).put("profileName", profile.name ?: "Profil")
+                .put("pixel", settings.pixel))
             charge.render(day, state.put("heatAt", settings.heatAt).put("outsideAt", settings.outsideAt))
         }
         if (projectionOpen) projectionDashboard.render(day, state.put("heatAt", settings.heatAt), clock.format(now), cover, progress)
@@ -232,7 +238,7 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
         profilesPanel.display("profiles") { profilesPanel.render(day, state.optJSONObject("profiles"), profileChoices) }
         rail.visibility = if (opening || projectionOpen) View.GONE else View.VISIBLE
         rail.render(if (appsOpen || page == "settings" || page == "profiles") "apps" else if (page == "music") "home" else page, day, settings.pixel)
-        apps.render(appsOpen, day, state.optBoolean("aa"), allApps, installed)
+        apps.render(appsOpen, day, state.optBoolean("aa"), allApps, installed, settings.pixel)
         if (settings.pixel) {
             for (view in listOf(controls, charge, climate, energy, vehicle, music, settingsPanel, profilesPanel, apps, projectionDashboard)) {
                 if (view.isShown) NativePixelLook.applyTree(view, day)
@@ -371,7 +377,7 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
             "temp" -> (state.optInt("temp", 22) + action.substringAfter(':').toInt()).coerceIn(16, 28)
             "kd", "ks" -> (state.optInt(key) + 3) % 4
             "ac", "oto", "dir", "engine" -> !state.optBoolean(key)
-            "fan" -> { openPage("climate"); return }
+            "fan" -> action.substringAfter(':', "").toIntOrNull()?.takeIf { it in 0..11 } ?: run { openPage("climate"); return }
             "profile" -> {
                 applyNextProfile()
                 return
@@ -381,20 +387,35 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
         car.set(JSONObject().put(key, value), activity.lifecycleScope)
     }
 
-    private fun applyNextProfile() {
+    private data class ProfileSlot(val name: String?, val icon: String)
+
+    private fun profileSlot(index: Int): ProfileSlot {
         val source = state.optJSONObject("profiles")
         val array = source?.optJSONArray("names")
         val names = array?.let { (0 until it.length()).mapNotNull { index -> it.opt(index) as? String } }.orEmpty()
-        if (names.isEmpty()) {
-            Toasts.show(activity, source?.optString("note") ?: "MG4Control kurulu değil")
+        fun assigned(slot: Int) = profileChoices?.optJSONObject(slot)?.optString("name")?.takeIf { it in names }
+        val second = assigned(1) ?: source?.optString("first")?.takeIf { it in names } ?: names.firstOrNull()
+        val first = assigned(0) ?: names.firstOrNull { it != second }
+        val fallbackIcon = if (index == 0) "leaf" else "rocket"
+        val icon = profileChoices?.optJSONObject(index)?.optString("icon", fallbackIcon) ?: fallbackIcon
+        return ProfileSlot(if (index == 0) first else second, icon)
+    }
+
+    private fun applyNextProfile() {
+        val next = 1 - profileIndex
+        val slot = profileSlot(next)
+        val name = slot.name
+        if (name == null) {
+            val profiles = state.optJSONObject("profiles")
+            val message = if ((profiles?.optJSONArray("names")?.length() ?: 0) > 0) "İkinci profil seçilmedi"
+                else profiles?.optString("note") ?: "MG4Control kurulu değil"
+            Toasts.show(activity, message)
             return
         }
-        fun assigned(index: Int) = profileChoices?.optJSONObject(index)?.optString("name")?.takeIf { it in names }
-        val second = assigned(1) ?: source?.optString("first")?.takeIf { it in names } ?: names.first()
-        val first = assigned(0) ?: names.firstOrNull { it != second }
-        profileIndex = (profileIndex + 1) % 2
-        val profile = if (profileIndex == 0) first else second
-        if (profile == null) Toasts.show(activity, "İkinci profil seçilmedi") else car.profile(profile)
+        profileIndex = next
+        car.profile(name)
+        if (slot.icon.isNotEmpty()) Toasts.show(activity, "Profil: $name")
+        render()
     }
 
     private fun pageAction(key: String, value: Any) {

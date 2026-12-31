@@ -50,8 +50,7 @@ internal class NativeDesignRail(context: Context, private val onPage: (String) -
     }
 
     fun render(selected: String, day: Boolean, pixel: Boolean = false) {
-        // The pixel treatment is intentionally deferred; retain a usable normal rail.
-        buttons.forEachIndexed { index, button -> button.update(ids[index] == selected, day) }
+        buttons.forEachIndexed { index, button -> button.update(ids[index] == selected, day, pixel) }
     }
 
     private class RailButton(context: Context, private val index: Int) : View(context) {
@@ -62,13 +61,20 @@ internal class NativeDesignRail(context: Context, private val onPage: (String) -
             strokeJoin = Paint.Join.ROUND
         }
 
-        fun update(selected: Boolean, day: Boolean) {
+        private var pixel = false
+
+        fun update(selected: Boolean, day: Boolean, pixel: Boolean) {
+            this.pixel = pixel
             isSelected = selected
             paint.color = Color.parseColor(if (selected) {
                 if (day) "#f7f7f7" else "#171717"
             } else if (day) "#535353" else "#b2b2b2")
-            fun shape(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = 24f }
-            val normal = if (selected) Color.parseColor(if (day) "#171717" else "#f1f1f1") else Color.TRANSPARENT
+            if (pixel) paint.color = NativePixelLook.color(day, if (selected) NativePixelLook.Role.ON_INK else NativePixelLook.Role.SOFT)
+            fun shape(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = if (pixel) 0f else 24f }
+            val normal = if (selected) {
+                if (pixel) NativePixelLook.color(day, NativePixelLook.Role.ON)
+                else Color.parseColor(if (day) "#171717" else "#f1f1f1")
+            } else Color.TRANSPARENT
             background = StateListDrawable().apply {
                 addState(intArrayOf(android.R.attr.state_pressed), shape(if (day) 0xffaaaaaa.toInt() else 0xff666666.toInt()))
                 addState(intArrayOf(android.R.attr.state_focused), shape(if (day) 0xffcccccc.toInt() else 0xff555555.toInt()))
@@ -85,6 +91,10 @@ internal class NativeDesignRail(context: Context, private val onPage: (String) -
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            if (pixel) {
+                NativePixelIcons.draw(canvas, pixelIcons[index], 30f, 30f, 40f, paint.color)
+                return
+            }
             canvas.save()
             canvas.translate(30f, 30f)
             canvas.scale(40f / 24f, 40f / 24f)
@@ -93,6 +103,7 @@ internal class NativeDesignRail(context: Context, private val onPage: (String) -
         }
 
         companion object {
+            private val pixelIcons = listOf("house", "fan", "zap", "car", "phone", "layout-grid")
             // Paths from lucide-static v1.96.0, ISC (see licenses/lucide-ISC.txt).
             private fun path(d: String): Path = requireNotNull(PathParser.createPathFromPathData(d))
             private fun circle(x: Float, y: Float, r: Float) = Path().apply { addCircle(x, y, r, Path.Direction.CW) }

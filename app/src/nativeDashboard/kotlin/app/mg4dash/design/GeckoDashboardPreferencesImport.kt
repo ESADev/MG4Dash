@@ -14,9 +14,18 @@ internal object GeckoDashboardPreferencesImport {
     fun read(context: Context): Map<String, String> {
         val mozilla = File(context.filesDir, "mozilla")
         val profile = findProfile(mozilla) ?: return emptyMap()
-        val database = (18792..18796).asSequence()
+        val databases = (18792..18796).asSequence()
             .map { File(profile, "storage/default/http+++localhost+$it/ls/data.sqlite") }
-            .firstOrNull { it.isFile } ?: return emptyMap()
+            .filter { it.isFile }
+        val values = mutableMapOf<String, MutableSet<String>>()
+        for (database in databases) {
+            for ((key, value) in readOrigin(database)) values.getOrPut(key) { mutableSetOf() }.add(value)
+        }
+        // The browser may have used a fallback port. Conflicting values do not identify the active origin.
+        return values.mapNotNull { (key, candidates) -> candidates.singleOrNull()?.let { key to it } }.toMap()
+    }
+
+    private fun readOrigin(database: File): Map<String, String> {
         return try {
             val result = mutableMapOf<String, String>()
             SQLiteDatabase.openDatabase(database.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
