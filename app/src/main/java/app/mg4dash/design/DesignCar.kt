@@ -326,11 +326,19 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
         if (has("current")) CURRENT.indexOf(v.getString("current")).takeIf { it >= 0 }?.let { i -> io { CarProps.setInt(CarProps.ALTNG_CHRG_CRNT, i + 1, "AC current") } }
         // Unlocking the gun first ends the charge, starting it first locks the gun
         val paused = if (has("paused")) on("paused") else null; val lock = if (has("chargeLock")) on("chargeLock") else null
-        if (paused == true) stopCharge()
-        if (lock != null) scope.launch { if (paused == true) delay(700); CarBridge.setChargeLock(lock) }
-        if (paused == false) {
-            pendingChargeStart?.cancel()
-            pendingChargeStart = scope.launch { if (lock == true) delay(700); CarBridge.startCharge() }
+        if (paused != null || lock != null) {
+            pendingChargeChange?.cancel()
+            if (paused == true) stopPluggedCharge()
+            pendingChargeChange = scope.launch {
+                if (lock != null) {
+                    if (paused == true) delay(700)
+                    CarBridge.setChargeLock(lock)
+                }
+                if (paused == false) {
+                    if (lock == true) delay(700)
+                    CarBridge.startCharge()
+                }
+            }
         }
         if (has("v2l")) if (on("v2l")) CarBridge.startV2L() else CarBridge.stopV2L()
         if (has("isit")) { val heat = on("isit"); io { CarProps.setInt(CarProps.DRVNG_PTC_HEAT, if (heat) 1 else 2, "battery heating $heat") } }
@@ -342,10 +350,14 @@ class DesignCar(private val a: Activity, private val say: (String) -> Unit, priv
         }
     }
 
-    private var pendingChargeStart: kotlinx.coroutines.Job? = null
+    private var pendingChargeChange: kotlinx.coroutines.Job? = null
 
     fun stopCharge() {
-        pendingChargeStart?.cancel()
+        pendingChargeChange?.cancel()
+        stopPluggedCharge()
+    }
+
+    private fun stopPluggedCharge() {
         if (VehicleState.isPlugged(CarBridge.state.value.chargeStatus)) CarBridge.stopCharge()
     }
 

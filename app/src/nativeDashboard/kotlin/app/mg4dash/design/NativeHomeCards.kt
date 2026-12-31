@@ -20,6 +20,8 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
     private val regular: Typeface = context.resources.getFont(R.font.barlow_500)
     private val medium: Typeface = context.resources.getFont(R.font.barlow_600)
     private var day = false
+    private var pixel = false
+    private val pixelFont by lazy { NativePixelLook.font(context) }
     private var time = ""
     private var date = ""
     private var range: Int? = null
@@ -43,11 +45,12 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
     }
 
     fun render(day: Boolean, time: String, date: String, rangeKm: Int?, soc: Int?, autoConnected: Boolean,
-               title: String, artist: String, playing: Boolean, progress: Float, cover: Drawable?) {
+               title: String, artist: String, playing: Boolean, progress: Float, cover: Drawable?, pixel: Boolean = false) {
         this.day = day; this.time = time; this.date = date; this.range = rangeKm; this.soc = soc
         this.connected = autoConnected; this.title = title; this.artist = artist; this.playing = playing
         this.progress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
         this.cover = cover
+        this.pixel = pixel
         autoButton.contentDescription = if (autoConnected) "Android Auto, telefon bağlı" else "Android Auto, telefon bağlı değil"
         playButton.contentDescription = if (playing) "Duraklat" else "Oynat"
         invalidate()
@@ -62,12 +65,13 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
 
     private fun rect(c: Canvas, x: Float, y: Float, w: Float, h: Float, radius: Float, color: Int) {
         paint.color = color; paint.style = Paint.Style.FILL; paint.shader = null
-        c.drawRoundRect(x, y, x + w, y + h, radius, radius, paint)
+        val corner = if (pixel) 0f else radius
+        c.drawRoundRect(x, y, x + w, y + h, corner, corner, paint)
     }
 
     private fun text(c: Canvas, value: String, x: Float, baseline: Float, size: Float, color: Int,
                      typeface: Typeface = regular, maxWidth: Float = Float.MAX_VALUE) {
-        paint.color = color; paint.textSize = size; paint.typeface = typeface; paint.style = Paint.Style.FILL; paint.shader = null
+        paint.color = color; paint.textSize = size; paint.typeface = if (pixel) pixelFont else typeface; paint.style = Paint.Style.FILL; paint.shader = null
         val shown = android.text.TextUtils.ellipsize(value, android.text.TextPaint(paint), maxWidth, android.text.TextUtils.TruncateAt.END).toString()
         c.drawText(shown, x, baseline, paint)
     }

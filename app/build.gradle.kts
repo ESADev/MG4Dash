@@ -6,6 +6,7 @@ plugins {
 }
 
 val nativeDashboardOnly = providers.gradleProperty("nativeDashboardOnly").isPresent
+val nativeCarCandidate = nativeDashboardOnly && providers.gradleProperty("nativeCarCandidate").isPresent
 
 android {
     namespace = "app.mg4dash"
@@ -78,6 +79,7 @@ android {
     // The design's page and its rendered clips, packed as they are (packDesign below)
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/design").get().asFile)
     sourceSets.getByName("main").kotlin.srcDir(if (nativeDashboardOnly) "src/nativeDashboard/kotlin" else "src/geckoDashboard/kotlin")
+    sourceSets.getByName("testEmulator").kotlin.srcDir(if (nativeDashboardOnly) "src/testNativeDashboard/kotlin" else "src/testGeckoDashboard/kotlin")
 
     packaging { jniLibs { useLegacyPackaging = true } }
 
@@ -120,7 +122,9 @@ android {
 }
 
 androidComponents.beforeVariants { variant ->
-    if (nativeDashboardOnly && (variant.buildType != "debug" || ("target" to "emulator") !in variant.productFlavors)) {
+    val emulatorDebug = variant.buildType == "debug" && ("target" to "emulator") in variant.productFlavors
+    val carRelease = nativeCarCandidate && variant.buildType == "release" && ("target" to "car") in variant.productFlavors
+    if (nativeDashboardOnly && !emulatorDebug && !carRelease) {
         variant.enable = false
     }
 }
@@ -186,7 +190,7 @@ val packDesign by tasks.registering(Sync::class) {
         if (!nativeDashboardOnly) {
             include("index.html", "app.js", "car.js", "player.js", "player-video.js", "player-pixel.js", "skin.js", "motion.js", "sound.js", "clips.js", "ride.js", "style.css", "fonts.css", "pixel.css", "pixel.ttf", "pixel/spec.js", "pixel/icons.js")
         }
-        include("media/anchors.json")
+        include("media/anchors.json", "pixel.ttf")
     }
     from(carDesignMedia) {
         into("media")

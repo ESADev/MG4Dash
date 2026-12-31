@@ -8,7 +8,7 @@ Araç birimi Android 9 ve ARM64 kullanıyor. Görsel referans, `89bea932` kaynak
 
 İlk dilim normal görünümdeki Uygulamalar paneli. `-PnativeAppsPilot`, yalnız debug derlemesinde yerel paneli açar. Soldaki gezinme şeridi, ortak ekran durumu ve diğer ekranlar bu pilotta Gecko'da çalışır. Kurulu uygulamaları açan yerel panel, `DesignCar.launch` üzerinden aynı `ComponentName`, görev bayrakları ve arama ekranı korumasını kullanır. Sabit kısayollar geçiş süresince mevcut tasarımın eylemlerini çağırır. Piksel görünümünün ve Android Auto bölünmüş panelinin Uygulamalar davranışı bu dilimde mevcut ekranda kalır.
 
-İkinci dilim `-PnativeDashboardOnly` ile yalnız emülatör debug çeşidinde seçilen yerel önizleme. Ortak `DashboardHome` sözleşmesi `MainActivity` yaşam döngüsünü ve Home intent’ini etkin arayüze bağlar. Bu varyant Gecko bağımlılıklarını, Gecko kaynak dizinini ve launcher’ın HTML/JS paketini dışarıda bırakır. Ana görünümün sahnesi, kısayol şeridi, kartları, alt denetimleri ve uygulama listesi yerel Android’de çizilir. Klima, Enerji, Araç, Radyo ve Ayarlar şimdilik var olan Android ekranlarını açar. Android Auto bölme davranışı ve yeni müzik sayfası sonraki dilimlerde. Araç APK’sı için olağan Gradle hedefi Gecko dalını kullanmaya devam eder.
+`-PnativeDashboardOnly` yerel önizlemeyi açar. Ortak `DashboardHome` sözleşmesi `MainActivity` yaşam döngüsünü ve Home intent’ini etkin arayüze bağlar. Bu varyant Gecko bağımlılıklarını, Gecko kaynak dizinini ve launcher’ın HTML/JS paketini dışarıda bırakır. Normal Gradle hedefi Gecko arayüzünü kullanmaya devam eder. Yerel bir ARM64 araç adayı için ayrıca `-PnativeCarCandidate` verilebilir.
 
 ## Windows’ta önizlemeyi derleme
 
@@ -18,6 +18,7 @@ Kök çalışma alanındaki `restore-local-files.ps1` ile `design/media` dosyala
 .\gradlew.bat :app:assembleEmulatorDebug
 .\gradlew.bat -PnativeAppsPilot :app:assembleEmulatorDebug
 .\gradlew.bat -PnativeDashboardOnly :app:assembleEmulatorDebug
+.\gradlew.bat -PnativeDashboardOnly -PnativeCarCandidate :app:assembleCarRelease
 ```
 
 APK yolu `app/build/outputs/apk/emulator/debug/app-emulator-debug.apk`. Emülatör paket kimliği `app.mg4dash.emu`. Yerel önizleme için `home-day.webp` ve `home-night.webp` ana ekran görselleri pakette bulunmalı. Geçiş pilotu ve Gecko referansı normal Gecko tasarım medyasını kullanır.
@@ -50,5 +51,17 @@ Ham PSS örnekleri Gecko’da 552916, 542871 ve 545517 KiB, yerel önizlemede 72
 Yerel kanıtlar kök worktree’de `scratch/native-dash/` altına kaydedilir. Uygulama paketi ve sürümü, ekran görüntüsü, komut ve sonuç adları birlikte kaydedilmelidir. Ham `adb` ölçüm çıktıları ve imzalama malzemeleri Git’e girmez.
 
 Gecko ayarları için taşınacak değerler `skin`, `theme`, `sound`, `engineKey`, `profileKey`, `heatAt`, `outsideAt`, `fastAt`, `profiles` ve `trackFavourites`. Android Auto yerleşimi ile otomatik açılma zaten `Prefs` içinde. Bu verileri mevcut sürümden doğrudan yükseltmede korumak için gerçek Gecko profil yolu ve profil depolama yapısı doğrulanmalı. `localhost` portu aynı kökeni seçer. Sunucunun geçici porta düştüğü kurulumlar ayrı kayıt tutmuş olabilir. Birden fazla kayıt bulunduğunda hangisinin kullanıcıya ait etkin ayar olduğunu dosya zamanına bakarak varsayma.
+
+## Yerel ekranlar ve kalan eşlik kontrolleri
+
+API 28 önizlemesinde Klima, Enerji, Araç, medya ve ayarlar sırasıyla yerel görünümlere taşındı. Şarj düğmeleri `DesignCar` üzerinden mevcut servisleri çağırır. Kilidi açma ve başlatma geçişleri birbirini iptal eden, sıralı işlemler. Android Auto’nun emülatör yüzeyi, sol ve sağ bölme düzenini ve dar/geniş komşu paneli sınamak için kullanılıyor. Gerçek araçtaki ActivityView, bağlantı kaybı ve yeniden bağlanma araç testi gerektiriyor. Araç güvenli bir test ortamında park hâlindeyken doğrula.
+
+Normal sahnelerde MP4 ve WebP, Piksel sahnelerinde paketlenen 6 FPS sprite’lar yerel olarak oynatılır. Piksel görünümünde yazı tipi ve nötr renkler uygulanır. Özgün Piksel ikonları, geçiş maskeleri ve bazı köşeler hâlâ birebir değil. Android Auto yan panelinde arka plan ve şarj araçları var. Arka plan kadrajı yaklaşık, yüzey geçiş perdesi eksik. Profil seçimleri okunur ve çağrılır. Yerel profil düzenleyicisinde ikon seçenekleri metinle gösterilir. Motor sesi ve medya sayfasındaki bazı ikon ve animasyonlar görsel inceleme gerektiriyor.
+
+Yükseltme okuması API 28’de doğrulanan `mozilla/<profil>/storage/default/http+++localhost+18792/ls/data.sqlite` yapısını kullanır. Varsayılan profil `profiles.ini` dosyasından seçilir. Sabit port sırasındaki ilk var olan origin kullanılır. Uygulama yalnızca bilinen ayarları okur ve yerel düzenlemelerin üzerine yazmaz. Gecko’nun UTF-8/yerel UTF-16 ve raw Snappy biçimleri desteklenir. [Mozilla LSValue](https://raw.githubusercontent.com/mozilla/gecko-dev/master/dom/localstorage/LSValue.cpp) · [Snappy biçimi](https://github.com/google/snappy/blob/main/format_description.txt)
+
+API 28’de Gecko’daki `Koyu` tercihi yazıldı ve yerel APK aynı paket üzerine veri silmeden kuruldu. Yerel ayar dosyasında `Koyu` ve aktarım işareti görüldü. Emülatörde Android Auto bölmesi açıldı, bölücü sürüklendi, yüzey karşı tarafa alındı ve Back ana ekrana döndü. Önceki derlemede şarj sınırı düzenleyicisi açıldı. Kanıt kareleri `scratch/native-dash/wave2-*-*.png` altında. Android Auto testinde mock yüzey kullanıldı.
+
+Güncel emülatör APK’sı `scratch/native-dash/native-wave2-final-emulator.apk`. Ayarlardan Piksel seçimi kaydedildi, uygulama yeniden oluşturuldu ve Normal’e dönüldü. APK içeriğinde yerel Piksel yazı tipi doğrulandı. GeckoView kitaplıkları, DEX adları ve launcher HTML dosyası bulunmadı.
 
 Pilot Barlow 500/600 yazı tiplerini `design/package-lock.json` içindeki Fontsource paketinin Latin ve Latin Extended alt kümelerinden SFNT biçimine dönüştürerek kullanır (`licenses/Barlow-OFL.txt`). Kısayol simgeleri tasarımın kullandığı aynı Lucide şekilleridir (`licenses/lucide-ISC.txt`).

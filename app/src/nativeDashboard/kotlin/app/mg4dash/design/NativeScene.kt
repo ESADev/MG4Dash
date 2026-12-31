@@ -117,24 +117,23 @@ internal class NativeScene(context: Context) : FrameLayout(context) {
                 false
             }
             media.setOnCompletionListener {
-                if (pending === request && player === media && !request.loop) finish(request, true)
+                if (pending === request && player === media && !request.loop) finish(request)
             }
             media.setOnErrorListener { _, _, _ ->
-                if (pending === request && player === media) finish(request, false)
+                if (pending === request && player === media) finish(request)
                 true
             }
             media.prepareAsync()
         } catch (_: Exception) {
-            if (pending === request && player === media) finish(request, false)
+            if (pending === request && player === media) finish(request)
         }
     }
 
-    private fun finish(request: Request, success: Boolean) {
+    private fun finish(request: Request) {
         stopPlayer()
-        if (success) applyDecoded() else { decoded?.recycle(); decoded = null }
+        applyDecoded()
         // Keep a completed clip from being retried when the surface is recreated.
         request.finished = true
-        if (!success) pending = null
         if (!request.loop) {
             val callback = request.completion
             request.completion = null
