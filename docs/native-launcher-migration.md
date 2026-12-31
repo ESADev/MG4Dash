@@ -64,4 +64,8 @@ API 28’de Gecko’daki `Koyu` tercihi yazıldı ve yerel APK aynı paket üzer
 
 Güncel emülatör APK’sı `scratch/native-dash/native-wave2-final-emulator.apk`. Ayarlardan Piksel seçimi kaydedildi, uygulama yeniden oluşturuldu ve Normal’e dönüldü. APK içeriğinde yerel Piksel yazı tipi doğrulandı. GeckoView kitaplıkları, DEX adları ve launcher HTML dosyası bulunmadı.
 
+ARM64 aday `scratch/native-dash/MG4Dash-native-9980dd87-device-candidate.apk`. `assembleCarRelease` lint ve R8 ile tamamlandı. APK’da Gecko motoru, DEX adları ve launcher HTML dosyası bulunmadı. v1/v2 imzaları ve kök çalışma alanında belgelenen platform sertifikası doğrulandı. `app.mg4dash`, `versionCode=382`, `minSdk=28` ve `arm64-v8a` mevcut USB APK’sıyla eşleşir. SHA-256 `a01d75ccaf7e0d71e7204c245ec7a1ebd48d360e46e474036ee3b62f244d2736`. Aday fiziksel araca kurulmadı.
+
+Güncel adayın emülatör karşılığında, aynı 40 saniyelik bekleme ve üç örnekle Gecko **526,96 MiB / %9,356 CPU**, yerel **74,28 MiB / %5,046 CPU** ölçüldü. Her iki APK ile Hesap Makinesi açıldı ve Home intent’iyle launcher’a dönüldü. Ham veriler `scratch/native-dash/wave2-matched-*` altında. `GeckoDashboardPreferencesImportTest`, Türkçe UTF-8, eşleşmemiş UTF-16 birimi, örtüşen Snappy kopyası ve bozuk ya da büyük girdilerin reddini doğruladı.
+
 Pilot Barlow 500/600 yazı tiplerini `design/package-lock.json` içindeki Fontsource paketinin Latin ve Latin Extended alt kümelerinden SFNT biçimine dönüştürerek kullanır (`licenses/Barlow-OFL.txt`). Kısayol simgeleri tasarımın kullandığı aynı Lucide şekilleridir (`licenses/lucide-ISC.txt`).
