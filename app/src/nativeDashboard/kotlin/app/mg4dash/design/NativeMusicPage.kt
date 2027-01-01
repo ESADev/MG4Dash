@@ -104,7 +104,7 @@ internal class NativeMusicPage(context: Context, private val onAction: (String, 
         titleView = label(media.optString("title", "Çalan bir şey yok"), 60f, ink, true).also { place(it, 672, 150, 560, 74) }
         artistView = label(media.optString("artist"), 30f, soft).also { place(it, 672, 220, 560, 48) }
         if (!radio) {
-            val bar = SeekBar(context).apply {
+            val bar = NativeDashboardSlider(context, (ink and 0x00ffffff) or 0x2e000000, ink, thin = true).apply {
                 max = 1000; contentDescription = "Parçadaki yer"
                 isEnabled = media.optLong("seconds") > 0
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -112,7 +112,7 @@ internal class NativeMusicPage(context: Context, private val onAction: (String, 
                     override fun onStartTrackingTouch(bar: SeekBar?) { dragging = true }
                     override fun onStopTrackingTouch(bar: SeekBar?) {
                         dragging = false
-                        if (bar != null) {
+                        if (bar != null && !(bar as NativeDashboardSlider).cancelled) {
                             seekTarget = bar.progress / 1000f
                             seekHoldUntil = android.os.SystemClock.uptimeMillis() + 2000
                             onAction("seek", seekTarget.toDouble())

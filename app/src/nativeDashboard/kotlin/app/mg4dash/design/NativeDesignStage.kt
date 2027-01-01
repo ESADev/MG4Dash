@@ -1,13 +1,19 @@
 package app.mg4dash.design
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.view.animation.PathInterpolator
 import android.view.View
+import android.view.ViewGroup
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import androidx.core.graphics.PathParser
@@ -16,6 +22,9 @@ import kotlin.math.min
 /** Fixed design coordinates, centered and scaled to fit the available screen. */
 internal class NativeDesignStage(context: Context) : FrameLayout(context) {
     val content = FrameLayout(context)
+    var onButtonPress: (() -> Unit)? = null
+    private val inverse = Matrix()
+    private val point = FloatArray(2)
 
     init {
         setBackgroundColor(Color.BLACK)
@@ -33,12 +42,55 @@ internal class NativeDesignStage(context: Context) : FrameLayout(context) {
         content.translationX = (w - 1920f * scale) / 2f
         content.translationY = (h - 720f * scale) / 2f
     }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) buttonAt(content, event.x, event.y)?.let(::buttonPressed)
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            (event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER)) {
+            findFocus()?.takeIf(::isSoundButton)?.let(::buttonPressed)
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun isSoundButton(view: View): Boolean =
+        view.isEnabled && view.isClickable && view.hasOnClickListeners() && view.tag !== SILENT_CONTROL
+
+    private fun buttonPressed(view: View) {
+        view.isSoundEffectsEnabled = false
+        onButtonPress?.invoke()
+    }
+
+    private fun buttonAt(view: View, x: Float, y: Float): View? {
+        if (view.visibility != VISIBLE || view.alpha <= 0f || (view is NativePageLayer && !view.interactive)) return null
+        val parent = view.parent as? View
+        point[0] = x + (parent?.scrollX ?: 0) - view.left
+        point[1] = y + (parent?.scrollY ?: 0) - view.top
+        if (!view.matrix.isIdentity) {
+            if (!view.matrix.invert(inverse)) return null
+            inverse.mapPoints(point)
+        }
+        val localX = point[0]
+        val localY = point[1]
+        if (localX < 0f || localX >= view.width || localY < 0f || localY >= view.height) return null
+        if (view is ViewGroup) {
+            for (i in view.childCount - 1 downTo 0) buttonAt(view.getChildAt(i), localX, localY)?.let { return it }
+        }
+        return view.takeIf(::isSoundButton)
+    }
+
+    companion object { val SILENT_CONTROL = Any() }
 }
 
 /** Native rail; selection stays with the caller so rejected navigation does not change it. */
 internal class NativeDesignRail(context: Context, private val onPage: (String) -> Unit) : FrameLayout(context) {
     private val ids = listOf("home", "climate", "energy", "vehicle", "phone", "apps")
     private val labels = listOf("Ana ekran", "Klima", "Enerji", "Araç", "Telefon", "Uygulamalar")
+    private val thumb = View(context).apply { addView(this, LayoutParams(100, 100).apply { leftMargin = 10; topMargin = 20 }) }
+    private var selectedIndex: Int? = null
     private val buttons = ids.mapIndexed { index, id ->
         RailButton(context, index).apply {
             contentDescription = labels[index]
@@ -50,7 +102,19 @@ internal class NativeDesignRail(context: Context, private val onPage: (String) -
     }
 
     fun render(selected: String, day: Boolean, pixel: Boolean = false) {
-        buttons.forEachIndexed { index, button -> button.update(ids[index] == selected, day, pixel) }
+        val index = ids.indexOf(selected).coerceAtLeast(0)
+        thumb.background = GradientDrawable().apply {
+            setColor(if (pixel) NativePixelLook.color(day, NativePixelLook.Role.ON) else Color.parseColor(if (day) "#171717" else "#f1f1f1"))
+            cornerRadius = if (pixel) 0f else 24f
+        }
+        if (selectedIndex != index) {
+            val first = selectedIndex == null
+            selectedIndex = index
+            thumb.animate().cancel()
+            if (first || !ValueAnimator.areAnimatorsEnabled()) thumb.translationY = index * 116f
+            else thumb.animate().translationY(index * 116f).setDuration(550).setInterpolator(PathInterpolator(.16f, 1f, .3f, 1f)).start()
+        }
+        buttons.forEachIndexed { i, button -> button.update(i == index, day, pixel) }
     }
 
     private class RailButton(context: Context, private val index: Int) : View(context) {

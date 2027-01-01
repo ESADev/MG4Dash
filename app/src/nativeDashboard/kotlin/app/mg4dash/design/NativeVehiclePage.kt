@@ -160,13 +160,13 @@ internal class NativeVehiclePage(context: Context, private val action: (String, 
         button(1308, 278, 556, 100, if (state.optBoolean("engine")) "Motor sesini kapat" else "Motor sesini aç", state.optBoolean("engine")) { action("engine", !state.optBoolean("engine")) }
         segments(1308, 402, 556, "cylinders", listOf("4 silindir", "6 silindir", "V8"))
         put(label("Ses düzeyi   ${state.optInt("engineVol", 0)}", 24f, ink, Gravity.START or Gravity.CENTER_VERTICAL), 1324, 528, 520, 48)
-        val seek = SeekBar(context).apply {
+        val seek = NativeDashboardSlider(context, fill, fill2).apply {
             max = 40; progress = (state.optInt("engineVol", 0).coerceIn(0, 200) / 5)
             contentDescription = "Motor sesi düzeyi"
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { }
                 override fun onStartTrackingTouch(bar: SeekBar?) { }
-                override fun onStopTrackingTouch(bar: SeekBar?) { action("engineVol", (bar?.progress ?: 0) * 5) }
+                override fun onStopTrackingTouch(bar: SeekBar?) { if (bar != null && !(bar as NativeDashboardSlider).cancelled) action("engineVol", bar.progress * 5) }
             })
         }
         put(seek, 1324, 580, 520, 70)

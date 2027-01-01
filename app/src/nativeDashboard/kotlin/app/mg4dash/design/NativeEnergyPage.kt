@@ -127,7 +127,7 @@ internal class NativeEnergyPage(context: Context, private val action: (String, A
         add(limitLabel, 1208, 192, 420, 100)
         val limitValue = text("%$limit", 24f, ink, Gravity.RIGHT or Gravity.CENTER_VERTICAL)
         add(limitValue, 1690, 192, 158, 100)
-        val seek = SeekBar(context).apply {
+        val seek = NativeDashboardSlider(context, Color.TRANSPARENT, Color.TRANSPARENT).apply {
             max = 6; progress = ((limit - 40) / 10).coerceIn(0, 6)
             contentDescription = "Şarj sınırı"; alpha = 0f
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -136,7 +136,7 @@ internal class NativeEnergyPage(context: Context, private val action: (String, A
                 }
                 override fun onStartTrackingTouch(bar: SeekBar?) { dragging = true }
                 override fun onStopTrackingTouch(bar: SeekBar?) {
-                    dragging = false; action("limit", 40 + (bar?.progress ?: 0) * 10)
+                    dragging = false; if (bar != null && !(bar as NativeDashboardSlider).cancelled) action("limit", 40 + bar.progress * 10)
                     signature = ""; render(isDay, latest)
                 }
             })

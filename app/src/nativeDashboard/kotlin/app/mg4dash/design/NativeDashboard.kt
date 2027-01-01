@@ -11,7 +11,6 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.os.SystemClock
 import android.view.View
-import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -37,6 +36,7 @@ private data class SceneState(val pose: String, val day: Boolean, val charging: 
 internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome {
     private val activity = hostActivity
     override val root = NativeDesignStage(activity)
+    private val tapSound = NativeDashboardTapSound()
     private val scene = NativeScene(activity)
     private val pixelScene by lazy {
         NativePixelScene(activity).also { root.content.addView(it, 1, FrameLayout.LayoutParams(1920, 720)) }
@@ -53,10 +53,8 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
     private var profileChoices = preferences.profiles()
     private val settingsPanel = NativeSettingsPanel(activity, {
         val reload = settings.pixel != it.pixel
-        val soundChanged = settings.sound != it.sound
         settings = it
         preferences.update(it)
-        if (soundChanged) setControlFeedback(root, it.sound)
         if (reload) activity.recreate() else render()
     }, ::settingsShortcut)
     private val profilesPanel = NativeDashboardProfilesPanel(activity, {
@@ -65,6 +63,7 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
     }) { openPage("settings") }
     private val rail = NativeDesignRail(activity, ::navigate)
     private val apps = NativeAppsPanel(activity, ::appsAction)
+    private val pageMotion = mutableMapOf<View, NativePageMotion>()
     private val projection = NativeProjectionPanel(activity, ::home)
     private val projectionDashboard = NativeProjectionDashboard(activity) { action ->
         when (action) {
@@ -130,12 +129,14 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
     }
 
     init {
-        for (view in listOf(scene, cards, controls, charge, climate, energy, vehicle, music, settingsPanel, profilesPanel)) {
-            root.content.addView(view, FrameLayout.LayoutParams(1920, 720))
-        }
+        root.onButtonPress = { if (settings.sound) tapSound.play() }
+        root.content.addView(scene, FrameLayout.LayoutParams(1920, 720))
+        for (view in listOf(cards, controls, charge)) addPageLayer(view, NativePageMotion.Kind.HOME)
+        for (view in listOf(climate, energy, vehicle, music, settingsPanel, profilesPanel)) addPageLayer(view, NativePageMotion.Kind.PAGE)
         root.content.addView(rail, FrameLayout.LayoutParams(120, 720))
-        root.content.addView(apps, FrameLayout.LayoutParams(1920, 720))
+        addPageLayer(apps, NativePageMotion.Kind.APPS)
         projection.adjacent.addView(projectionDashboard, FrameLayout.LayoutParams(-1, -1))
+        projectionDashboard.setBackdropInvalidator { projection.invalidateBackdrop() }
         root.content.addView(projection, FrameLayout.LayoutParams(1920, 720))
         activity.onBackPressedDispatcher.addCallback(activity, back)
         registerReceivers()
@@ -163,6 +164,13 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
         }
     }
 
+    private fun addPageLayer(view: View, kind: NativePageMotion.Kind) {
+        val layer = NativePageLayer(activity)
+        layer.addView(view, FrameLayout.LayoutParams(1920, 720))
+        root.content.addView(layer, FrameLayout.LayoutParams(1920, 720))
+        pageMotion[view] = NativePageMotion(layer, kind)
+    }
+
     private fun welcome() {
         opening = true
         profileIndex = 1
@@ -186,12 +194,6 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
             scene.resume()
             scene.show(pose, day, clip, loop, done)
         }
-        if (!settings.sound) setControlFeedback(root, false)
-    }
-
-    private fun setControlFeedback(view: View, enabled: Boolean) {
-        view.isSoundEffectsEnabled = enabled
-        if (view is ViewGroup) for (index in 0 until view.childCount) setControlFeedback(view.getChildAt(index), enabled)
     }
 
     private fun carState(serialized: String) {
@@ -211,25 +213,30 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
         renderScene(day)
         val now = Date()
         val media = state.optJSONObject("media") ?: JSONObject()
+        val station = activeRadioStation(media)
         val playing = media.optBoolean("playing")
         val duration = media.optLong("seconds")
         val position = if (playing) (now.time - media.optLong("base", now.time)) / 1000f else media.optLong("at").toFloat()
         val progress = if (duration > 0) (position / duration).coerceIn(0f, 1f) else 0f
+        val profile = profileSlot(profileIndex)
+        state.put("profileKey", settings.profileKey).put("engineKey", settings.engineKey)
+            .put("profileIcon", profile.icon).put("profileName", profile.name ?: "Profil")
+            .put("pixel", settings.pixel).put("heatAt", settings.heatAt).put("outsideAt", settings.outsideAt)
         val homeVisible = page == "home" && !appsOpen && !opening && !projectionOpen
-        cards.visibility = if (homeVisible) View.VISIBLE else View.GONE
-        controls.visibility = cards.visibility
         if (homeVisible) {
             cards.render(day, clock.format(now), date.format(now), state.optInt("range", -1).takeIf { it >= 0 },
                 state.optInt("soc").takeIf { state.optBoolean("socKnown") }, state.optBoolean("aa"),
-                media.optString("title", "Çalan bir şey yok"), media.optString("artist"), playing, progress, cover, settings.pixel)
-            val profile = profileSlot(profileIndex)
-            controls.render(day, state.put("profileKey", settings.profileKey).put("engineKey", settings.engineKey)
-                .put("profileIcon", profile.icon).put("profileName", profile.name ?: "Profil")
-                .put("pixel", settings.pixel))
-            charge.render(day, state.put("heatAt", settings.heatAt).put("outsideAt", settings.outsideAt))
+                station?.optString("name") ?: media.optString("title", "Çalan bir şey yok"),
+                station?.optString("detail") ?: media.optString("artist"), playing, progress, cover,
+                settings.pixel, station?.optJSONArray("colors") ?: media.optJSONArray("colors"), media.optString("src"))
+            controls.render(day, state)
+            charge.render(day, state)
         }
-        if (projectionOpen) projectionDashboard.render(day, state.put("heatAt", settings.heatAt), clock.format(now), cover, progress)
-        charge.visibility = if (homeVisible) View.VISIBLE else View.GONE
+        for (view in listOf(cards, controls, charge)) showLayer(view, homeVisible)
+        if (projectionOpen) {
+            projection.setAppearance(day, state.optString("car") == "charge", settings.pixel)
+            projectionDashboard.render(day, state, clock.format(now), cover, progress, settings.pixel, station)
+        }
         climate.display("climate") { climate.render(day, state) }
         energy.display("energy") { energy.render(day, state) }
         vehicle.display("vehicle") { vehicle.render(day, state) }
@@ -238,7 +245,8 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
         profilesPanel.display("profiles") { profilesPanel.render(day, state.optJSONObject("profiles"), profileChoices) }
         rail.visibility = if (opening || projectionOpen) View.GONE else View.VISIBLE
         rail.render(if (appsOpen || page == "settings" || page == "profiles") "apps" else if (page == "music") "home" else page, day, settings.pixel)
-        apps.render(appsOpen, day, state.optBoolean("aa"), allApps, installed, settings.pixel)
+        if (appsOpen) apps.render(true, day, state.optBoolean("aa"), allApps, installed, settings.pixel)
+        showLayer(apps, appsOpen && !opening && !projectionOpen)
         if (settings.pixel) {
             for (view in listOf(controls, charge, climate, energy, vehicle, music, settingsPanel, profilesPanel, apps, projectionDashboard)) {
                 if (view.isShown) NativePixelLook.applyTree(view, day)
@@ -253,6 +261,16 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
         }
     }
 
+    private fun activeRadioStation(media: JSONObject): JSONObject? {
+        if (media.optString("src") != "radio") return null
+        val stations = media.optJSONArray("stations") ?: return null
+        for (i in 0 until stations.length()) {
+            val station = stations.optJSONObject(i)
+            if (station?.optBoolean("on") == true) return station
+        }
+        return null
+    }
+
     private fun dayMode(): Boolean = when (settings.theme) {
         "Açık" -> true
         "Koyu" -> false
@@ -260,10 +278,13 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
     }
 
     private inline fun View.display(name: String, update: () -> Unit) {
-        val show = page == name && !appsOpen && !opening
-        visibility = if (show) View.VISIBLE else View.GONE
+        val show = page == name && !appsOpen && !opening && !projectionOpen
         if (show) update()
+        showLayer(this, show)
     }
+
+    private fun showLayer(view: View, visible: Boolean) =
+        pageMotion.getValue(view).show(visible, immediate = opening || projectionOpen)
 
     private fun renderScene(day: Boolean) {
         if (opening) return
@@ -480,8 +501,11 @@ internal class NativeDashboard(hostActivity: AppCompatActivity) : DashboardHome 
         back.remove()
         activity.unregisterReceiver(receiver)
         projection.sessionLost()
+        projectionDashboard.release()
         scene.release()
         pixelView?.release()
+        root.onButtonPress = null
+        tapSound.release()
         car.destroy()
     }
 

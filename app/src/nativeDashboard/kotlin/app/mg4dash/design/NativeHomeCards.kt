@@ -13,6 +13,7 @@ import android.graphics.drawable.Drawable
 import android.view.View
 import android.widget.FrameLayout
 import app.mg4dash.R
+import org.json.JSONArray
 
 /** Home cards in design coordinates. The containing stage supplies the 1920 × 720 transform. */
 internal class NativeHomeCards(context: Context, private val onAction: (String) -> Unit) : FrameLayout(context) {
@@ -32,6 +33,8 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
     private var playing = false
     private var progress = 0f
     private var cover: Drawable? = null
+    private var colors: JSONArray? = null
+    private var source = ""
     private val autoButton: Action
     private val playButton: Action
 
@@ -45,11 +48,11 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
     }
 
     fun render(day: Boolean, time: String, date: String, rangeKm: Int?, soc: Int?, autoConnected: Boolean,
-               title: String, artist: String, playing: Boolean, progress: Float, cover: Drawable?, pixel: Boolean = false) {
+               title: String, artist: String, playing: Boolean, progress: Float, cover: Drawable?, pixel: Boolean = false, colors: JSONArray? = null, source: String = "") {
         this.day = day; this.time = time; this.date = date; this.range = rangeKm; this.soc = soc
         this.connected = autoConnected; this.title = title; this.artist = artist; this.playing = playing
         this.progress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
-        this.cover = cover
+        this.cover = cover; this.colors = colors; this.source = source
         this.pixel = pixel
         autoButton.contentDescription = if (autoConnected) "Android Auto, telefon bağlı" else "Android Auto, telefon bağlı değil"
         playButton.contentDescription = if (playing) "Duraklat" else "Oynat"
@@ -69,6 +72,12 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
         c.drawRoundRect(x, y, x + w, y + h, corner, corner, paint)
     }
 
+    private fun pixelBox(c: Canvas, x: Float, y: Float, w: Float, h: Float, fill: Int, shadow: Boolean = false) {
+        if (shadow) rect(c, x + 8, y + 8, w, h, 0f, NativePixelLook.color(day, NativePixelLook.Role.DROP))
+        rect(c, x, y, w, h, 0f, NativePixelLook.color(day, NativePixelLook.Role.EDGE))
+        rect(c, x + 4, y + 4, w - 8, h - 8, 0f, fill)
+    }
+
     private fun text(c: Canvas, value: String, x: Float, baseline: Float, size: Float, color: Int,
                      typeface: Typeface = regular, maxWidth: Float = Float.MAX_VALUE) {
         paint.color = color; paint.textSize = size; paint.typeface = if (pixel) pixelFont else typeface; paint.style = Paint.Style.FILL; paint.shader = null
@@ -76,31 +85,49 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
         c.drawText(shown, x, baseline, paint)
     }
 
+    private fun mood(index: Int, fallback: Int): Int = try {
+        Color.parseColor(colors?.optString(index))
+    } catch (_: Exception) { fallback }
+
+    private fun mix(a: Int, b: Int, fraction: Float): Int = Color.rgb(
+        (Color.red(a) * fraction + Color.red(b) * (1 - fraction)).toInt(),
+        (Color.green(a) * fraction + Color.green(b) * (1 - fraction)).toInt(),
+        (Color.blue(a) * fraction + Color.blue(b) * (1 - fraction)).toInt(),
+    )
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val ink = Color.rgb(if (day) 28 else 239, if (day) 29 else 239, if (day) 31 else 240)
-        val soft = if (day) Color.rgb(96, 97, 101) else Color.rgb(174, 174, 178)
-        val fill = if (day) Color.rgb(242, 242, 243) else Color.rgb(31, 31, 33)
-        val track = if (day) Color.rgb(204, 204, 206) else Color.rgb(49, 49, 51)
+        val ink = if (pixel) NativePixelLook.color(day, NativePixelLook.Role.INK) else if (day) 0xff121212.toInt() else 0xfff3f3f3.toInt()
+        val soft = if (pixel) NativePixelLook.color(day, NativePixelLook.Role.SOFT) else if (day) 0xff535353.toInt() else 0xffb2b2b2.toInt()
+        val fill = if (pixel) NativePixelLook.color(day, NativePixelLook.Role.FILL) else if (day) Color.WHITE else 0xff222222.toInt()
+        val track = if (pixel) NativePixelLook.color(day, NativePixelLook.Role.FILL2) else if (day) 0xffe4e4e4.toInt() else 0xff313131.toInt()
         text(canvas, time, 168f, 102f, 64f, ink)
         text(canvas, date, 168f, 143f, 24f, soft)
         val distance = range?.toString() ?: "–"
-        text(canvas, distance, 168f, 324f, 104f, ink)
+        val distanceSize = if (pixel) 96f else 100f
+        val distanceBaseline = if (pixel) 315f else 324f
+        text(canvas, distance, 168f, distanceBaseline, distanceSize, ink)
         paint.typeface = if (pixel) pixelFont else regular
-        paint.textSize = 104f
-        text(canvas, "km", 168f + paint.measureText(distance) + 9f, 324f, 34f, ink)
+        paint.textSize = distanceSize
+        text(canvas, "km", 168f + paint.measureText(distance) + 9f, distanceBaseline, if (pixel) 32f else 34f, ink)
         val socText = soc?.let { "%$it" } ?: "%–"
         paint.typeface = if (pixel) pixelFont else regular; paint.textSize = 24f
-        text(canvas, socText, 498f - paint.measureText(socText), 381f, 24f, ink)
-        rect(canvas, 168f, 398f, 330f, 10f, 5f, track)
-        val socColor = Color.parseColor(if (day) "#0cc466" else "#5fd49a")
-        soc?.let { rect(canvas, 168f, 398f, 330f * it.coerceIn(0, 100) / 100f, 10f, 5f, socColor) }
+        text(canvas, socText, 498f - paint.measureText(socText), if (pixel) 372f else 381f, 24f, ink)
+        val socColor = if (pixel) NativePixelLook.color(day, NativePixelLook.Role.GOOD)
+                       else if (day) 0xff0cc466.toInt() else 0xff5fd49a.toInt()
+        if (pixel) {
+            pixelBox(canvas, 168f, 391f, 330f, 16f, track)
+            soc?.let { rect(canvas, 172f, 395f, 322f * it.coerceIn(0, 100) / 100f, 8f, 0f, socColor) }
+        } else {
+            rect(canvas, 168f, 398f, 330f, 10f, 5f, track)
+            soc?.let { rect(canvas, 168f, 398f, 330f * it.coerceIn(0, 100) / 100f, 10f, 5f, socColor) }
+        }
 
         val autoFill = if (connected) Color.parseColor(if (day) "#171717" else "#f1f1f1") else fill
         val autoInk = if (connected) Color.parseColor(if (day) "#f7f7f7" else "#171717") else soft
         rect(canvas, 1440f, 36f, 432f, 112f, 30f, autoFill)
         text(canvas, "Android Auto", 1532f, 91f, 30f, autoInk, medium)
-        text(canvas, if (connected) "Telefon bağlı" else "Telefon bağlı değil", 1532f, 121f, 22f, autoInk)
+        text(canvas, if (connected) "Telefon bağlı" else "Telefon bağlı değil", 1532f, 121f, 22f, if (connected) mix(autoInk, autoFill, .78f) else autoInk)
         if (pixel) {
             NativePixelIcons.draw(canvas, "smartphone", 1466f, 68f, 48f, autoInk)
         } else {
@@ -109,8 +136,24 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
             paint.style = Paint.Style.FILL; canvas.drawCircle(1490f, 104f, 1.5f, paint)
         }
 
-        rect(canvas, 1440f, 172f, 432f, 388f, 30f, if (day) Color.rgb(231, 234, 240) else Color.rgb(33, 38, 48))
-        val artwork = RectF(1472f, 204f, 1607f, 339f)
+        val c1 = mood(0, Color.rgb(90, 95, 99))
+        val c2 = mood(1, Color.rgb(43, 46, 49))
+        if (pixel) {
+            pixelBox(canvas, 1440f, 172f, 432f, 388f, fill, shadow = true)
+            for (x in intArrayOf(1482, 1606, 1730)) {
+                pixelBox(canvas, x.toFloat(), 432f, 100f, 100f,
+                    if (x == 1606) NativePixelLook.color(day, NativePixelLook.Role.ON) else fill, shadow = true)
+            }
+        } else if (day) {
+            paint.shader = LinearGradient(1440f, 172f, 1872f, 560f,
+                mix(c1, Color.WHITE, .20f), mix(c2, Color.WHITE, .12f), Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(1440f, 172f, 1872f, 560f, 30f, 30f, paint)
+            paint.shader = null
+        } else rect(canvas, 1440f, 172f, 432f, 388f, 30f,
+            mix(c2, Color.rgb(34, 34, 34), .24f))
+        // Gecko shrinks a paused cover to 90% while preserving its center.
+        val artwork = if (playing) RectF(1464f, 196f, 1614f, 346f) else RectF(1471.5f, 203.5f, 1606.5f, 338.5f)
+        if (pixel) artwork.offset(4f, 4f)
         val saved = canvas.save()
         if (pixel) canvas.clipRect(artwork)
         else canvas.clipPath(Path().apply { addRoundRect(artwork, 18f, 18f, Path.Direction.CW) })
@@ -118,15 +161,30 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
             cover!!.setBounds(artwork.left.toInt(), artwork.top.toInt(), artwork.right.toInt(), artwork.bottom.toInt())
             cover!!.draw(canvas)
         } else {
-            paint.shader = LinearGradient(1472f, 204f, 1607f, 339f, Color.rgb(126, 149, 171), Color.rgb(42, 60, 101), Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(artwork.left, artwork.top, artwork.right, artwork.bottom, c1, c2, Shader.TileMode.CLAMP)
             canvas.drawRect(artwork, paint); paint.shader = null; paint.color = Color.rgb(233, 240, 243)
-            canvas.drawCircle(1607f, 339f, 84f, paint)
+            canvas.drawCircle(artwork.right, artwork.bottom, artwork.width() * .62f, paint)
         }
         canvas.restoreToCount(saved)
-        text(canvas, title, 1636f, if (artist.isEmpty()) 282f else 270f, 30f, ink, medium, 200f)
-        if (artist.isNotEmpty()) text(canvas, artist, 1636f, 305f, 22f, soft, regular, 200f)
-        rect(canvas, 1464f, 387f, 384f, 8f, 4f, track)
-        if (progress > 0f) rect(canvas, 1464f, 387f, 384f * progress, 8f, 4f, ink)
+        val titleX = if (pixel) 1640f else 1636f
+        text(canvas, title, titleX, if (artist.isEmpty()) 282f else 270f, if (pixel) 32f else 30f, ink, medium, 192f)
+        if (artist.isNotEmpty()) text(canvas, artist, titleX, 305f, if (pixel) 24f else 22f, soft, regular, 192f)
+        if (source == "radio") {
+            paint.color = soft; paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f
+            canvas.drawCircle(1834f, 210f, 2f, paint)
+            canvas.drawArc(1826f, 202f, 1842f, 218f, -50f, 100f, false, paint)
+            canvas.drawArc(1826f, 202f, 1842f, 218f, 130f, 100f, false, paint)
+            canvas.drawArc(1821f, 197f, 1847f, 223f, -50f, 100f, false, paint)
+            canvas.drawArc(1821f, 197f, 1847f, 223f, 130f, 100f, false, paint)
+            paint.style = Paint.Style.FILL
+        }
+        if (pixel) {
+            pixelBox(canvas, 1468f, 383f, 376f, 16f, track)
+            if (progress > 0f) rect(canvas, 1472f, 387f, 368f * progress, 8f, 0f, ink)
+        } else {
+            rect(canvas, 1464f, 387f, 384f, 8f, 4f, track)
+            if (progress > 0f) rect(canvas, 1464f, 387f, 384f * progress, 8f, 4f, ink)
+        }
     }
 
     private inner class Action(context: Context, private val name: String) : View(context) {
@@ -137,9 +195,8 @@ internal class NativeHomeCards(context: Context, private val onAction: (String) 
             val foreground = if (day) Color.rgb(28, 29, 31) else Color.rgb(239, 239, 240)
             if (pixel) {
                 if (name == "play") {
-                    rect(canvas, 0f, 0f, 100f, 100f, 0f, foreground)
                     NativePixelIcons.draw(canvas, if (playing) "pause" else "play", 26f, 26f, 48f,
-                        if (day) Color.WHITE else Color.rgb(28, 29, 31))
+                        NativePixelLook.color(day, NativePixelLook.Role.ON_INK))
                 } else {
                     val left = name == "previous"
                     if (left) { canvas.save(); canvas.translate(100f, 0f); canvas.scale(-1f, 1f) }

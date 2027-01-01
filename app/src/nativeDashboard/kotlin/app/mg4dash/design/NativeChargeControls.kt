@@ -20,8 +20,10 @@ import kotlin.math.roundToInt
 /** Gecko home charge controls, positioned in the 1920 × 720 design stage. */
 internal class NativeChargeControls(context: Context, private val onAction: (String) -> Unit) : FrameLayout(context) {
     private val font: Typeface? = ResourcesCompat.getFont(context, R.font.barlow_500)
+    private val semibold: Typeface? = ResourcesCompat.getFont(context, R.font.barlow_600)
     private var editing = false
     private var day = false
+    private var pixel = false
     private var limit = 80
     private var charging = false
     private var locked = false
@@ -36,8 +38,9 @@ internal class NativeChargeControls(context: Context, private val onAction: (Str
     private var heatWarning = false
 
     fun render(day: Boolean, state: JSONObject) {
-        latestState = JSONObject(state.toString())
+        latestState = state
         this.day = day
+        pixel = state.optBoolean("pixel")
         // Keep the captured slider view alive until the gesture ends.
         if (dragging) return
         val nextSignature = "$day:${state.opt("car")}:${state.opt("paused")}:${state.opt("chargeLock")}:${state.opt("limit")}:${state.opt("soc")}:${state.opt("socKnown")}:${state.opt("outsideC")}:${state.opt("isit")}:${state.opt("heatAt")}:${state.opt("outsideAt")}:$editing"
@@ -61,7 +64,14 @@ internal class NativeChargeControls(context: Context, private val onAction: (Str
         redraw()
     }
 
-    private fun shape(color: Int, radius: Float = 22f) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
+    private fun shape(color: Int, radius: Float = 22f) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = if (pixel) 0f else radius
+    }
+    private fun pixelEdge() = GradientDrawable().apply {
+        setColor(Color.TRANSPARENT)
+        setStroke(4, NativePixelLook.color(day, NativePixelLook.Role.EDGE))
+    }
     private fun put(parent: FrameLayout, view: View, x: Int, y: Int, w: Int, h: Int) {
         parent.addView(view, LayoutParams(w, h).apply { leftMargin = x; topMargin = y })
     }
@@ -79,12 +89,13 @@ internal class NativeChargeControls(context: Context, private val onAction: (Str
             val heatInk = if (heatBelow || heatWarning || heatActive) warm else ink
             val heat = FrameLayout(context).apply {
                 background = shape(if (heatActive) Color.parseColor(if (day) "#f4cdc6" else "#4c2b2b") else fill)
+                if (pixel) foreground = pixelEdge()
                 isClickable = true; isFocusable = true; isSelected = heatActive
                 contentDescription = "Bataryayı ısıt"; setOnClickListener { onAction("heat") }
             }
-            put(this, heat, if (plugged) 524 else 168, 442, 330, 100)
-            put(heat, Icon(context, if (heatWarning) "warning" else "heat", heatInk), 64, 32, 36, 36)
-            put(heat, label("Bataryayı ısıt", 24f, heatInk), 112, 0, 165, 100)
+            put(this, heat, if (plugged) 524 else 168, 442, 227, 100)
+            put(heat, Icon(context, if (heatWarning) "warning" else "heat", heatInk, ink), 20, 31, 38, 38)
+            put(heat, label("Bataryayı ısıt", 24f, heatInk), 72, 0, 135, 100)
         }
         if (!plugged) return
         val dock = FrameLayout(context)
@@ -92,13 +103,14 @@ internal class NativeChargeControls(context: Context, private val onAction: (Str
         fun box(x: Int, w: Int, bg: Int, description: String, action: () -> Unit): FrameLayout {
             val b = FrameLayout(context).apply {
                 background = shape(bg); isClickable = true; isFocusable = true
+                if (pixel) foreground = pixelEdge()
                 contentDescription = description; setOnClickListener { action() }
             }
             put(dock, b, x, 0, w, 100)
             return b
         }
         if (editing) {
-            val slide = box(0, 222, fill, "Şarj sınırı %$limit") { }
+            val slide = box(0, 222, fill, "Şarj sınırı %$limit") { }.apply { tag = NativeDesignStage.SILENT_CONTROL }
             val level = View(context).apply { background = shape(Color.parseColor(if (day) "#e4e4e4" else "#313131")) }
             put(slide, level, 0, 0, (222 * (limit - 40) / 60f).roundToInt(), 100)
             put(slide, label("Şarj sınırı", 21f, ink), 14, 0, 110, 100)
@@ -135,18 +147,18 @@ internal class NativeChargeControls(context: Context, private val onAction: (Str
         val runInk = if (atLimit) soft else if (charging) Color.WHITE else Color.parseColor("#101010")
         val run = box(0, 105, runColor, if (atLimit) "Şarj sınırına ulaşıldı" else if (charging) "Şarjı bitir" else "Şarjı başlat") { if (!atLimit) onAction(if (charging) "stopCharge" else "startCharge") }
         run.isEnabled = !atLimit
-        put(run, Icon(context, if (atLimit) "battery" else if (charging) "stop" else "play", runInk), 34, 12, 36, 36)
-        put(run, label(if (atLimit) "Sınırda" else if (charging) "Bitir" else "Başlat", 21f, runInk), 0, 54, 105, 26)
+        put(run, Icon(context, if (atLimit) "battery" else if (charging) "stop" else "play", runInk), 34, 16, 36, 36)
+        put(run, label(if (atLimit) "Sınırda" else if (charging) "Bitir" else "Başlat", 21f, runInk), 0, 60, 105, 26)
         val edit = box(113, 104, fill, "Şarj sınırı %$limit") { editing = true; redraw() }
-        put(edit, label("%$limit", 30f, ink), 0, 10, 104, 38)
-        put(edit, label("Sınır", 21f, ink), 0, 54, 104, 26)
+        put(edit, label("%$limit", 30f, ink).apply { typeface = semibold }, 0, 14, 104, 38)
+        put(edit, label("Sınır", 21f, ink), 0, 60, 104, 26)
         val lock = box(225, 105, fill, "Şarj kilidi", { onAction("chargeLock") })
         lock.isSelected = locked
-        put(lock, Icon(context, if (locked) "lock" else "unlock", ink), 34, 12, 36, 36)
-        put(lock, label(if (locked) "Kilidi aç" else "Kilitle", 21f, ink), 0, 54, 105, 26)
+        put(lock, Icon(context, if (locked) "lock" else "unlock", ink), 33, 15, 38, 38)
+        put(lock, label(if (locked) "Kilidi aç" else "Kilitle", 21f, ink), 0, 60, 105, 26)
     }
 
-    private class Icon(context: Context, private val kind: String, color: Int) : View(context) {
+    internal class Icon(context: Context, private val kind: String, color: Int, private val outlineColor: Int = color) : View(context) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; style = Paint.Style.STROKE; strokeWidth = 2f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         override fun onDraw(c: Canvas) {
             c.save(); c.scale(width / 24f, height / 24f)
@@ -154,9 +166,9 @@ internal class NativeChargeControls(context: Context, private val onAction: (Str
                 "play", "stop" -> { c.drawCircle(12f, 12f, 9f, p); if (kind == "stop") c.drawRect(9f, 9f, 15f, 15f, p) else { val path = Path().apply { moveTo(10f, 8f); lineTo(16f, 12f); lineTo(10f, 16f); close() }; c.drawPath(path, p) } }
                 "battery" -> { c.drawRoundRect(2f, 7f, 20f, 17f, 2f, 2f, p); c.drawLine(22f, 11f, 22f, 13f, p); c.drawLine(6f, 10f, 6f, 14f, p); c.drawLine(10f, 10f, 10f, 14f, p); c.drawLine(14f, 10f, 14f, 14f, p) }
                 "warning" -> { c.drawCircle(12f, 12f, 9f, p); c.drawLine(12f, 7f, 12f, 13f, p); c.drawCircle(12f, 17f, .5f, p) }
-                "heat" -> { c.drawRoundRect(2f, 6f, 19f, 18f, 2f, 2f, p); c.drawLine(22f, 10f, 22f, 14f, p); val coil = Path().apply { moveTo(5.5f, 12f); lineTo(6.5f, 12f); cubicTo(7.3f, 9f, 8.5f, 9f, 9.3f, 12f); cubicTo(10.1f, 15f, 11.3f, 15f, 12.1f, 12f); cubicTo(12.9f, 9f, 14.1f, 9f, 14.9f, 12f); lineTo(16.5f, 12f) }; c.drawPath(coil, p) }
+                "heat" -> { val coilColor = p.color; p.color = outlineColor; c.drawRoundRect(2f, 6f, 19f, 18f, 2f, 2f, p); c.drawLine(22f, 10f, 22f, 14f, p); p.color = coilColor; p.strokeWidth = 1.7f; val coil = Path().apply { moveTo(5.5f, 12f); lineTo(6.5f, 12f); cubicTo(7.3f, 9f, 8.5f, 9f, 9.3f, 12f); cubicTo(10.1f, 15f, 11.3f, 15f, 12.1f, 12f); cubicTo(12.9f, 9f, 14.1f, 9f, 14.9f, 12f); lineTo(16.5f, 12f) }; c.drawPath(coil, p); p.strokeWidth = 2f }
                 "check" -> { c.drawLine(5f, 12f, 10f, 17f, p); c.drawLine(10f, 17f, 20f, 7f, p) }
-                else -> { c.drawRoundRect(5f, 10f, 19f, 21f, 2f, 2f, p); c.drawArc(8f, 2f, 16f, 14f, 180f, if (kind == "lock") 180f else 135f, false, p); c.drawCircle(12f, 15f, 1f, p) }
+                else -> { c.drawRoundRect(3f, 11f, 21f, 22f, 2f, 2f, p); c.save(); if (kind == "unlock") { c.translate(0f, -2f); c.rotate(24f, 17f, 11f) }; val shackle = Path().apply { moveTo(7f, 11f); lineTo(7f, 7f); cubicTo(7f, .333f, 17f, .333f, 17f, 7f); lineTo(17f, 11f) }; c.drawPath(shackle, p); c.restore() }
             }
             c.restore()
         }

@@ -51,14 +51,14 @@ internal class NativeClimatePage(context: Context, private val onSet: (String, A
         fanBox.addView(Symbol(context, "fan", ink), LayoutParams(32, 32).apply { leftMargin = 26; topMargin = 34 })
         fanBox.addView(label("Fan", 25f, Gravity.START or Gravity.CENTER_VERTICAL), LayoutParams(200, 100).apply { leftMargin = 76 })
         fanBox.addView(label(fanValue, 28f, Gravity.END or Gravity.CENTER_VERTICAL), LayoutParams(170, 100).apply { leftMargin = 734 })
-        val seek = SeekBar(context).apply {
+        val seek = NativeDashboardSlider(context, Color.TRANSPARENT, Color.TRANSPARENT).apply {
             max = 11; progress = fan; contentDescription = "Fan hızı"
             progressDrawable = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             thumb = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) = Unit
                 override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
-                override fun onStopTrackingTouch(bar: SeekBar) { dragging = false; lastState = ""; onSet("fan", bar.progress) }
+                override fun onStopTrackingTouch(bar: SeekBar) { dragging = false; lastState = ""; if (!(bar as NativeDashboardSlider).cancelled) onSet("fan", bar.progress) }
             })
         }
         fanBox.addView(seek, LayoutParams(928, 100))
